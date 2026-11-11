@@ -1,0 +1,159 @@
+"""Deterministic in-process WebDAV fixture for CLI contract tests."""
+
+from dataclasses import dataclass, replace
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import base64
+import copy
+import threading
+from urllib.parse import unquote, urlsplit
+
+
+@dataclass(frozen=True)
+class ResourceState:
+    path: str
+    is_collection: bool
+    content: bytes
+    modified: str
+    properties: dict[str, str]
+    lock_token: str | None
+    versions: tuple[bytes, ...]
+    labels: tuple[str, ...]
+
+
+class WebDAVServer:
+    FIXED_TIME = "Tue, 01 Jan 2019 00:00:00 GMT"
+
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._auth = None
+        self._reset_state()
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *_args):
+                pass
+            def do_OPTIONS(self): self._respond(200, b"", {"Allow": "OPTIONS, GET, HEAD, PUT, DELETE, MKCOL, PROPFIND, MOVE, COPY"})
+            def do_HEAD(self): self._serve_read(head=True)
+            def do_GET(self): self._serve_read()
+            def do_PUT(self):
+                path = self._path()
+                length = int(self.headers.get("Content-Length", "0"))
+                data = self.rfile.read(length)
+                with owner._lock:
+                    if not owner._authorized(self): return
+                    parent = path.rsplit("/", 1)[0] + "/"
+                    if path not in owner._resources and parent not in owner._resources:
+                        return self._respond(409, b"Conflict")
+                    existed = path in owner._resources
+                    owner._resources[path] = ResourceState(path, False, data, owner.FIXED_TIME, {}, None, (), ())
+                self._respond(204 if existed else 201, b"")
+            def do_MKCOL(self):
+                path = self._path().rstrip("/") + "/"
+                with owner._lock:
+                    if not owner._authorized(self): return
+                    if path in owner._resources: return self._respond(405, b"Method Not Allowed")
+                    if not any(p.endswith("/") and path.startswith(p) for p in owner._resources): return self._respond(409, b"Conflict")
+                    owner._resources[path] = ResourceState(path, True, b"", owner.FIXED_TIME, {}, None, (), ())
+                self._respond(201, b"")
+            def do_DELETE(self):
+                path = self._path()
+                with owner._lock:
+                    if not owner._authorized(self): return
+                    if path not in owner._resources: return self._respond(404, b"Not Found")
+                    del owner._resources[path]
+                self._respond(204, b"")
+            def do_PROPFIND(self):
+                path = self._path()
+                with owner._lock:
+                    if not owner._authorized(self): return
+                    found = path in owner._resources or path.rstrip("/") + "/" in owner._resources
+                    if not found: return self._respond(404, b"Not Found")
+                    names = [p for p in owner._resources if p == path or (self.headers.get("Depth", "0") != "0" and p.startswith(path.rstrip("/") + "/"))]
+                    xml = "<?xml version='1.0'?><D:multistatus xmlns:D='DAV:'>" + "".join("<D:response><D:href>" + p + "</D:href><D:propstat><D:prop><D:resourcetype/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>" for p in names) + "</D:multistatus>"
+                self._respond(207, xml.encode(), {"Content-Type": "application/xml; charset=utf-8"})
+            def do_MOVE(self): self._transfer(move=True)
+            def do_COPY(self): self._transfer(move=False)
+            def _transfer(self, move):
+                src = self._path()
+                dest = urlsplit(self.headers.get("Destination", "")).path
+                with owner._lock:
+                    if not owner._authorized(self): return
+                    if src not in owner._resources: return self._respond(404, b"Not Found")
+                    if not dest: return self._respond(400, b"Bad Request")
+                    resource = owner._resources[src]
+                    owner._resources[dest] = replace(resource, path=dest)
+                    if move: del owner._resources[src]
+                self._respond(201, b"")
+            def _serve_read(self, head=False):
+                path = self._path()
+                with owner._lock:
+                    if not owner._authorized(self): return
+                    resource = owner._resources.get(path)
+                    if not resource or resource.is_collection: return self._respond(404, b"Not Found")
+                    content = resource.content
+                self._respond(200, b"" if head else content, {"Content-Length": str(len(content)), "Last-Modified": owner.FIXED_TIME})
+            def _path(self):
+                return unquote(urlsplit(self.path).path)
+            def _respond(self, status, body, headers=None):
+                self.send_response(status)
+                for key, value in (headers or {}).items(): self.send_header(key, value)
+                if not any(key.lower() == "content-length" for key in (headers or {})):
+                    self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if body: self.wfile.write(body)
+            def _auth_check(self):
+                return owner._authorized(self)
+
+        self._handler = Handler
+        self._httpd = None
+        self._thread = None
+
+    def _reset_state(self):
+        self._resources = {
+            "/": ResourceState("/", True, b"", self.FIXED_TIME, {}, None, (), ()),
+            "/collection/": ResourceState("/collection/", True, b"", self.FIXED_TIME, {}, None, (), ()),
+            "/collection/readme.txt": ResourceState("/collection/readme.txt", False, b"Hello, WebDAV!\n", self.FIXED_TIME, {}, None, (), ()),
+        }
+
+    def _authorized(self, handler):
+        if self._auth is None:
+            return True
+        supplied = handler.headers.get("Authorization", "")
+        expected = "Basic " + base64.b64encode(":".join(self._auth).encode()).decode()
+        if supplied == expected:
+            return True
+        handler.send_response(401)
+        handler.send_header("WWW-Authenticate", 'Basic realm="WebDAV"')
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return False
+
+    def require_auth(self, username, password):
+        self._auth = (username, password)
+
+    def start(self):
+        if self._httpd is not None:
+            return
+        try:
+            self._httpd = HTTPServer(("127.0.0.1", 18080), self._handler)
+        except OSError as error:
+            raise RuntimeError("WebDAV fixture could not bind 127.0.0.1:18080") from error
+        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+        self._thread.start()
+
+    def reset(self):
+        with self._lock:
+            self._reset_state()
+            self._auth = None
+
+    def snapshot(self):
+        with self._lock:
+            return copy.deepcopy(self._resources)
+
+    def close(self):
+        if self._httpd is not None:
+            self._httpd.shutdown()
+            self._httpd.server_close()
+            self._thread.join(timeout=3)
+            self._httpd = self._thread = None
