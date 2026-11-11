@@ -27,15 +27,39 @@ describe tolerant
 describe unknown
 echo hello world
 quit
-dav:!> tolerant is a boolean option.
-dav:!> overwrite is a boolean option.
-dav:!> expect100 is a boolean option.
-dav:!> utf8 is a boolean option.
-dav:!> quiet is a boolean option.
-dav:!> searchall is a boolean option.
-dav:!> keepalive is a boolean option.
-dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> systemproxy is a boolean option.
-dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> Options:
+[?2004hdav:!> set tolerant on
+[?2004ltolerant is a boolean option.
+[?2004hdav:!> set overwrite off
+[?2004loverwrite is a boolean option.
+[?2004hdav:!> set expect100 off
+[?2004lexpect100 is a boolean option.
+[?2004hdav:!> set utf8 off
+[?2004lutf8 is a boolean option.
+[?2004hdav:!> set quiet on
+[?2004lquiet is a boolean option.
+[?2004hdav:!> set searchall on
+[?2004lsearchall is a boolean option.
+[?2004hdav:!> set keepalive off
+[?2004lkeepalive is a boolean option.
+[?2004hdav:!> set lockowner owner
+[?2004l[?2004hdav:!> set lockstore locks
+[?2004l[?2004hdav:!> set editor vi
+[?2004l[?2004hdav:!> set client-cert cert
+[?2004l[?2004hdav:!> set client-cert-uri uri
+[?2004l[?2004hdav:!> set namespace urn:test
+[?2004l[?2004hdav:!> set pager cat
+[?2004l[?2004hdav:!> set proxy 127.0.0.1
+[?2004l[?2004hdav:!> set proxy-port 1234
+[?2004l[?2004hdav:!> set systemproxy off
+[?2004lsystemproxy is a boolean option.
+[?2004hdav:!> set searchorder abc
+[?2004l[?2004hdav:!> set searchdorder xyz
+[?2004l[?2004hdav:!> set debug http
+[?2004l[?2004hdav:!> set lockscope exclusive
+[?2004l[?2004hdav:!> set lockdepth infinity
+[?2004l[?2004hdav:!> set searchdepth 1
+[?2004l[?2004hdav:!> set
+[?2004lOptions:
         tolerant: off
        overwrite: on
        expect100: off
@@ -59,7 +83,12 @@ dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> Options:
        lockscope: exclusive
        lockdepth: infinite
      searchdepth: 1
-dav:!> dav:!> Option `tolerant': Tolerate non-WebDAV collections
-dav:!> Option `unknown' not known.
-dav:!> hello world 
-dav:!> 
+[?2004hdav:!> unset tolerant
+[?2004l[?2004hdav:!> describe tolerant
+[?2004lOption `tolerant': Tolerate non-WebDAV collections
+[?2004hdav:!> describe unknown
+[?2004lOption `unknown' not known.
+[?2004hdav:!> echo hello world
+[?2004lhello world 
+[?2004hdav:!> quit
+[?2004l

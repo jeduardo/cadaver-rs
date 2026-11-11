@@ -41,17 +41,25 @@ def _terminate(process: subprocess.Popen) -> int:
 
 
 def run_program(binary: Path, arguments: Sequence[str], input_bytes: bytes,
-                cwd: Path, env: Mapping[str, str], use_pty: bool,
-                timeout_seconds: float = 15.0) -> RunResult:
+                cwd: Path, env: Mapping[str, str | None], use_pty: bool,
+                timeout_seconds: float = 15.0, setup=None) -> RunResult:
     cwd = Path(cwd)
     home, work = cwd / "home", cwd / "work"
     for directory in (home, work):
         if directory.exists():
             shutil.rmtree(directory)
         directory.mkdir(parents=True)
+    if setup is not None:
+        setup(home, work)
     child_env = os.environ.copy()
-    child_env.update(env)
+    for key, value in env.items():
+        if value is None:
+            child_env.pop(key, None)
+        else:
+            child_env[key] = value
     child_env.update({"HOME": str(home), "TERM": "xterm", "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8"})
+    if "HOME" in env and env["HOME"] is None:
+        child_env.pop("HOME", None)
     args = ["cadaver", *map(str, arguments)]
     if not use_pty:
         process = subprocess.Popen(args, executable=str(binary), cwd=str(work), env=child_env,

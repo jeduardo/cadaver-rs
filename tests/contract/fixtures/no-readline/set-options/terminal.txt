@@ -1,0 +1,65 @@
+set tolerant on
+set overwrite off
+set expect100 off
+set utf8 off
+set quiet on
+set searchall on
+set keepalive off
+set lockowner owner
+set lockstore locks
+set editor vi
+set client-cert cert
+set client-cert-uri uri
+set namespace urn:test
+set pager cat
+set proxy 127.0.0.1
+set proxy-port 1234
+set systemproxy off
+set searchorder abc
+set searchdorder xyz
+set debug http
+set lockscope exclusive
+set lockdepth infinity
+set searchdepth 1
+set
+unset tolerant
+describe tolerant
+describe unknown
+echo hello world
+quit
+dav:!> tolerant is a boolean option.
+dav:!> overwrite is a boolean option.
+dav:!> expect100 is a boolean option.
+dav:!> utf8 is a boolean option.
+dav:!> quiet is a boolean option.
+dav:!> searchall is a boolean option.
+dav:!> keepalive is a boolean option.
+dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> systemproxy is a boolean option.
+dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> Options:
+        tolerant: off
+       overwrite: on
+       expect100: off
+            utf8: on
+           quiet: on
+       searchall: on
+       keepalive: on
+       lockowner: owner
+       lockstore: locks
+          editor: vi
+     client-cert: cert
+ client-cert-uri: uri
+       namespace: urn:test
+           pager: cat
+           proxy: 127.0.0.1
+      proxy-port: 1234
+     systemproxy: off
+     searchorder: abc
+    searchdorder: xyz
+           debug: {http}
+       lockscope: exclusive
+       lockdepth: infinite
+     searchdepth: 1
+dav:!> dav:!> Option `tolerant': Tolerate non-WebDAV collections
+dav:!> Option `unknown' not known.
+dav:!> hello world 
+dav:!> 

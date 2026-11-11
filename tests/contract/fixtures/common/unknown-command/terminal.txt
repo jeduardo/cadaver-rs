@@ -1,4 +1,6 @@
 not-a-command
 quit
-dav:!> Unrecognised command. Type 'help' for a list of commands.
-dav:!> 
+[?2004hdav:!> not-a-command
+[?2004lUnrecognised command. Type 'help' for a list of commands.
+[?2004hdav:!> quit
+[?2004l

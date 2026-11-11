@@ -1,0 +1,4 @@
+echo hello
+quit
+dav:!> hello 
+dav:!> 

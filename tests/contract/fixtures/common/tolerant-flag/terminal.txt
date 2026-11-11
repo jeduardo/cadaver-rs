@@ -1,2 +1,3 @@
 quit
-dav:!> 
+[?2004hdav:!> quit
+[?2004l

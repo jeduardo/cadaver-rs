@@ -3,8 +3,13 @@ lcd /
 lpwd
 lls
 quit
-dav:!> Local directory: /tmp/cadaver-contract/work
-dav:!> dav:!> Local directory: /
-dav:!> bin   dev  home  media	opt   root  sbin  sys  usr  work
+[?2004hdav:!> lpwd
+[?2004lLocal directory: /tmp/cadaver-contract/work
+[?2004hdav:!> lcd /
+[?2004l[?2004hdav:!> lpwd
+[?2004lLocal directory: /
+[?2004hdav:!> lls
+[?2004lbin   dev  home  media	opt   root  sbin  sys  usr  work
 boot  etc  lib	 mnt	proc  run   srv   tmp  var
-dav:!> 
+[?2004hdav:!> quit
+[?2004l
