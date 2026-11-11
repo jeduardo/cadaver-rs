@@ -1,12 +1,68 @@
 #!/usr/bin/env python3
-"""Entry point for contract cases; case inventory is supplied by contract suite."""
+"""Execute black-box CLI contract cases against a supplied binary."""
 import argparse
 import os
 from pathlib import Path
 import shutil
 import sys
 
+from cases import CASES
+from harness import run_program
+from webdav_server import WebDAVServer
+
 WORKSPACE = Path("/tmp/cadaver-contract")
+FIXTURES = Path(__file__).with_name("fixtures")
+
+
+def fixture_directory(root, profile, case_id):
+    override = Path(root) / profile / case_id
+    return override if override.is_dir() else Path(root) / "common" / case_id
+
+
+def compare_result(case, result, fixture_dir, update_fixtures=False):
+    actual = {"status.txt": (str(result.exit_code) + "\n").encode()}
+    if case.use_pty:
+        actual["terminal.txt"] = result.terminal
+    else:
+        actual.update({"stdout.txt": result.stdout, "stderr.txt": result.stderr})
+    fixture_dir = Path(fixture_dir)
+    if update_fixtures:
+        fixture_dir.mkdir(parents=True, exist_ok=True)
+        for name, value in actual.items():
+            (fixture_dir / name).write_bytes(value)
+        return
+    errors = []
+    for name, value in actual.items():
+        fixture = fixture_dir / name
+        expected = fixture.read_bytes() if fixture.exists() else None
+        if expected != value:
+            errors.append(f"{name}: expected {expected!r}, got {value!r}")
+    if result.timed_out:
+        errors.append("process timed out")
+    if result.exit_code != case.expected_status:
+        errors.append(f"status: expected {case.expected_status}, got {result.exit_code}")
+    if errors:
+        raise AssertionError("case %s failed: %s" % (case.id, "; ".join(errors)))
+
+
+def run_case(binary, case, fixture_root=FIXTURES, profile="readline", update_fixtures=False):
+    workspace = WORKSPACE
+    if workspace.exists():
+        shutil.rmtree(workspace)
+    workspace.mkdir(parents=True)
+    server = WebDAVServer()
+    fixture = fixture_directory(fixture_root, profile, case.id)
+    try:
+        server.start()
+        result = run_program(Path(binary), case.arguments, case.input_bytes, workspace,
+                             {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "TERM": "xterm"},
+                             case.use_pty, case.timeout_seconds)
+        compare_result(case, result, fixture, update_fixtures)
+        for check in case.outcome_checks:
+            check(server, workspace / "work")
+    finally:
+        server.close()
+        shutil.rmtree(workspace, ignore_errors=True)
 
 
 def main(argv=None):
@@ -23,18 +79,20 @@ def main(argv=None):
     if args.profile not in ("readline", "no-readline"):
         print("invalid profile: %s" % args.profile, file=sys.stderr)
         return 2
-    try:
-        WORKSPACE.mkdir()
-    except FileExistsError:
-        print("workspace already exists: %s" % WORKSPACE, file=sys.stderr)
+    selected = [case for case in CASES if args.case is None or case.id == args.case]
+    if args.case and not selected:
+        print("unknown case: %s" % args.case, file=sys.stderr)
         return 2
-    try:
-        (WORKSPACE / "home").mkdir()
-        (WORKSPACE / "work").mkdir()
+    if not selected:
         print("no contract cases are registered", file=sys.stderr)
         return 2
-    finally:
-        shutil.rmtree(WORKSPACE)
+    try:
+        for case in selected:
+            run_case(binary, case, FIXTURES, args.profile, args.update_fixtures)
+    except Exception as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
