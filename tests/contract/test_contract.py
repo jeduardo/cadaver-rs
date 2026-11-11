@@ -49,6 +49,52 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(len(called), 1)
         self.assertEqual({p.name: p.read_bytes() for p in self.common.iterdir()}, before)
 
+    def test_case_fixture_dir_is_used_for_profile_selection(self):
+        case_root = self.root / "case-fixtures"
+        common = case_root / "common" / "sample"
+        common.mkdir(parents=True)
+        (common / "stdout.txt").write_bytes(b"hello\n")
+        (common / "stderr.txt").write_bytes(b"")
+        (common / "status.txt").write_bytes(b"0\n")
+        profile = case_root / "readline" / "sample"
+        profile.mkdir(parents=True)
+        (profile / "stdout.txt").write_bytes(b"wrong profile\n")
+        case = Case("sample", (), b"", False, 2, 0, common)
+        binary = self.root / "child"
+        binary.write_text("#!/bin/sh\nprintf 'hello\\n'\n")
+        binary.chmod(0o755)
+        run_case(binary, case, profile="no-readline")
+        with self.assertRaises(AssertionError):
+            run_case(binary, case, profile="readline")
+
+    def test_timeout_and_status_mismatch_never_update_fixtures(self):
+        for result in (RunResult(0, b"new\n", b"", b"", True),
+                       RunResult(1, b"new\n", b"", b"", False)):
+            before = {p.name: p.read_bytes() for p in self.common.iterdir()}
+            with self.assertRaises(AssertionError):
+                compare_result(self.case, result, self.common, update_fixtures=True)
+            self.assertEqual({p.name: p.read_bytes() for p in self.common.iterdir()}, before)
+
+    def test_preexisting_workspace_is_preserved(self):
+        import run as runner
+        workspace = runner.WORKSPACE
+        workspace.mkdir(parents=True, exist_ok=True)
+        sentinel = workspace / "sentinel"
+        sentinel.write_bytes(b"keep")
+        try:
+            with self.assertRaises(FileExistsError):
+                run_case(self.root / "missing", self.case)
+            self.assertEqual(sentinel.read_bytes(), b"keep")
+        finally:
+            import shutil
+            if workspace.exists():
+                shutil.rmtree(workspace)
+
+    def test_missing_fixture_has_explicit_error(self):
+        (self.common / "stdout.txt").unlink()
+        with self.assertRaisesRegex(AssertionError, "missing fixture.*stdout.txt"):
+            compare_result(self.case, RunResult(0, b"hello\n", b"", b"", False), self.common)
+
     def test_fixture_update_explicit(self):
         case = Case("sample", (), b"", False, 2, 0, self.common)
         result = RunResult(0, b"new\n", b"", b"", False)
