@@ -1,7 +1,9 @@
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -28,12 +30,22 @@ class HarnessTests(unittest.TestCase):
         self.assertIn(b"got:hello", result.terminal)
         self.assertEqual(result.exit_code, 9)
 
-    def test_timeout_reaps_child(self):
-        marker = self.root / "child-alive"
-        code = "import pathlib,time; pathlib.Path(%r).write_text('yes'); time.sleep(30)" % str(marker)
+    def test_timeout_reaps_child_and_kills_descendant(self):
+        marker = self.root / "descendant-marker"
+        descendant = "import pathlib,time; time.sleep(.7); pathlib.Path(%r).write_text('late')" % str(marker)
+        code = "import subprocess,time; subprocess.Popen([%r,'-c',%r]); time.sleep(30)" % (str(self.binary), descendant)
         result = run_program(self.binary, ["-c", code], b"", self.root, {}, False, 0.2)
         self.assertTrue(result.timed_out)
         self.assertIsNotNone(result.exit_code)
+        time.sleep(1)
+        self.assertFalse(marker.exists(), "descendant survived process-group timeout cleanup")
+
+    def test_pty_large_unread_input_times_out_bounded(self):
+        started = __import__('time').monotonic()
+        result = run_program(self.binary, ["-c", "import time; time.sleep(30)"], b"x" * (4 * 1024 * 1024), self.root, {}, True, 0.2)
+        elapsed = __import__('time').monotonic() - started
+        self.assertTrue(result.timed_out)
+        self.assertLess(elapsed, 2.0)
 
     def test_cli_rejects_invalid_binary_and_profile(self):
         script = Path(__file__).with_name("run.py")

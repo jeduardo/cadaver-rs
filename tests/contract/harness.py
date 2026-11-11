@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 import fcntl
 import os
+import errno
+import signal
 from pathlib import Path
 import pty
 import select
@@ -23,13 +25,19 @@ class RunResult:
 
 
 def _terminate(process: subprocess.Popen) -> int:
-    if process.poll() is None:
-        process.terminate()
-        try:
-            return process.wait(timeout=1)
-        except subprocess.TimeoutExpired:
-            process.kill()
-    return process.wait()
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        code = process.wait(timeout=0.25)
+    except subprocess.TimeoutExpired:
+        code = None
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    return process.wait() if code is None else code
 
 
 def run_program(binary: Path, arguments: Sequence[str], input_bytes: bytes,
@@ -47,7 +55,7 @@ def run_program(binary: Path, arguments: Sequence[str], input_bytes: bytes,
     args = ["cadaver", *map(str, arguments)]
     if not use_pty:
         process = subprocess.Popen(args, executable=str(binary), cwd=str(work), env=child_env,
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
         try:
             out, err = process.communicate(input_bytes, timeout=timeout_seconds)
             return RunResult(process.returncode, out, err, b"", False)
@@ -61,31 +69,45 @@ def run_program(binary: Path, arguments: Sequence[str], input_bytes: bytes,
     attrs = termios.tcgetattr(slave)
     attrs[3] |= termios.ECHO
     termios.tcsetattr(slave, termios.TCSANOW, attrs)
-    process = subprocess.Popen(args, executable=str(binary), cwd=str(work), env=child_env,
-                               stdin=slave, stdout=slave, stderr=slave, close_fds=True)
+    try:
+        process = subprocess.Popen(args, executable=str(binary), cwd=str(work), env=child_env,
+                                   stdin=slave, stdout=slave, stderr=slave, close_fds=True,
+                                   start_new_session=True)
+    except BaseException:
+        os.close(master)
+        os.close(slave)
+        raise
     os.close(slave)
     captured = bytearray()
     deadline = time.monotonic() + timeout_seconds
-    sent = False
+    sent = 0
     timed_out = False
+    os.set_blocking(master, False)
     pty_eof = False
     try:
         while True:
-            if not sent and input_bytes:
-                os.write(master, input_bytes)
-                sent = True
             remaining = deadline - time.monotonic()
             if remaining <= 0 and process.poll() is None:
                 timed_out = True
                 _terminate(process)
-            ready, _, _ = select.select([master], [], [], min(max(remaining, 0), .05))
+            readers = [master]
+            writers = [master] if sent < len(input_bytes) and remaining > 0 else []
+            ready, writable, _ = select.select(readers, writers, [], min(max(remaining, 0), .05))
+            if writable:
+                try:
+                    sent += os.write(master, input_bytes[sent:])
+                except BlockingIOError:
+                    pass
             if ready:
                 try:
                     chunk = os.read(master, 65536)
                     if chunk:
                         captured.extend(chunk)
-                except OSError:
-                    pty_eof = True
+                except OSError as exc:
+                    if exc.errno == errno.EIO:
+                        pty_eof = True
+                    else:
+                        raise
             if pty_eof or (process.poll() is not None and not ready):
                 break
         return RunResult(process.wait(), b"", b"", bytes(captured), timed_out)
