@@ -32,11 +32,14 @@ class HarnessTests(unittest.TestCase):
 
     def test_timeout_reaps_child_and_kills_descendant(self):
         marker = self.root / "descendant-marker"
-        descendant = "import pathlib,time; time.sleep(.7); pathlib.Path(%r).write_text('late')" % str(marker)
-        code = "import subprocess,time; subprocess.Popen([%r,'-c',%r]); time.sleep(30)" % (str(self.binary), descendant)
+        pid_file = self.root / "child.pid"
+        descendant = "import pathlib,signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(.7); pathlib.Path(%r).write_text('late')" % str(marker)
+        code = "import os,pathlib,subprocess,time; pathlib.Path(%r).write_text(str(os.getpid())); subprocess.Popen([%r,'-c',%r]); time.sleep(30)" % (str(pid_file), str(self.binary), descendant)
         result = run_program(self.binary, ["-c", code], b"", self.root, {}, False, 0.2)
         self.assertTrue(result.timed_out)
         self.assertIsNotNone(result.exit_code)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(pid_file.read_text()), 0)
         time.sleep(1)
         self.assertFalse(marker.exists(), "descendant survived process-group timeout cleanup")
 
