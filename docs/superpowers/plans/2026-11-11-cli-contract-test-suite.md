@@ -104,7 +104,7 @@ build directories. The helper configures the default readline profile and
 test checks `config.h` for `HAVE_LIBREADLINE` in only the enabled build and
 checks that both binaries exist.
 
-- [ ] **Step 2: Run the profile test and confirm the current gap**
+- [ ] **Step 2: Run the profile test and confirm the missing helper**
 
 Run `./autogen.sh`, then:
 
@@ -113,25 +113,31 @@ python3 -m unittest discover -s tests/contract -p \
   'test_build_profiles.py' -v
 ```
 
-Expected: the enabled profile test fails because readline detection does not
-currently define the macro used by `src/cadaver.c` and `src/cadaver.h`.
+Expected: FAIL because the test calls `build_profiles.py`, which is not
+implemented yet.
 
-- [ ] **Step 3: Fix configure detection**
+- [ ] **Step 3: Implement the profile build helper**
+
+Implement `build_profiles.py` to build both profiles in separate directories
+with `--disable-nls --with-included-neon --with-ssl=openssl`. Run the profile
+test. Expected: FAIL because the enabled `config.h` lacks the
+`HAVE_LIBREADLINE` macro used by cadaver.
+
+- [ ] **Step 4: Fix configure detection**
 
 Update `CHECK_READLINE` in `m4/readline.m4` to define
 `HAVE_LIBREADLINE` only when the readline library and one supported readline
 header are available. Preserve `--disable-readline` as an explicit fallback
 profile. Have `build_profiles.py` fail if the enabled build cannot find
-readline rather than silently using the fallback. Configure both profiles
-with `--disable-nls --with-included-neon --with-ssl=openssl`.
+readline rather than silently using the fallback.
 
-- [ ] **Step 4: Verify both profiles build and select the expected path**
+- [ ] **Step 5: Verify both profiles build and select the expected path**
 
 Run `./autogen.sh` and the profile test again. Expected: both temporary
 configurations build, only the enabled configuration defines
 `HAVE_LIBREADLINE`, and the helper prints both executable paths.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```sh
 git add m4/readline.m4 tests/contract/build_profiles.py \
