@@ -1,0 +1,10 @@
+lpwd
+lcd /
+lpwd
+lls
+quit
+dav:!> Local directory: /tmp/cadaver-contract/work
+dav:!> dav:!> Local directory: /
+dav:!> bin   dev  home  media	opt   root  sbin  sys  usr  work
+boot  etc  lib	 mnt	proc  run   srv   tmp  var
+dav:!> 
