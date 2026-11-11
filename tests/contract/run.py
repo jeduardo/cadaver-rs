@@ -53,10 +53,11 @@ def run_case(binary, case, fixture_root=FIXTURES, profile="readline", update_fix
     workspace = WORKSPACE
     workspace.mkdir(parents=True, exist_ok=False)
     created_workspace = True
-    server = WebDAVServer()
+    server = None
     fixture_root = Path(case.fixture_dir).parent.parent
     fixture = fixture_directory(fixture_root, profile, case.id)
     try:
+        server = WebDAVServer()
         server.start()
         result = run_program(Path(binary), case.arguments, case.input_bytes, workspace,
                              {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "TERM": "xterm"},
@@ -65,7 +66,8 @@ def run_case(binary, case, fixture_root=FIXTURES, profile="readline", update_fix
         for check in case.outcome_checks:
             check(server, workspace / "work")
     finally:
-        server.close()
+        if server is not None:
+            server.close()
         if created_workspace:
             shutil.rmtree(workspace, ignore_errors=True)
 
