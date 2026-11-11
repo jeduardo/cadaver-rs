@@ -1,4 +1,5 @@
 import http.client
+import socket
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -46,6 +47,49 @@ class WebDAVServerTests(unittest.TestCase):
         self.assertEqual((status, body), (200, b"Hello, WebDAV!\n"))
         self.assertEqual(self.request("PUT", "/collection/readme.txt", b"updated")[0], 204)
         self.assertEqual(self.server.snapshot()["/collection/readme.txt"].content, b"updated")
+
+    def test_recursive_collection_delete_move_and_copy(self):
+        state = self.server.snapshot()
+        original = state["/collection/readme.txt"]
+        original_dir = state["/collection/"]
+        original = type(original)(original.path, original.is_collection, original.content,
+                                  original.modified, {"color": "blue"}, "opaquelocktoken:1",
+                                  (b"v1",), ("release",))
+        original_dir = type(original_dir)(original_dir.path, original_dir.is_collection, b"",
+                                          original_dir.modified, {"owner": "test"}, None,
+                                          (b"dir-v1",), ("dir-label",))
+        with self.server._lock:
+            self.server._resources[original.path] = original
+            self.server._resources[original_dir.path] = original_dir
+        self.assertEqual(self.request("COPY", "/collection/", headers={"Destination": "http://127.0.0.1:18080/copied/"})[0], 201)
+        copied = self.server.snapshot()
+        self.assertEqual(copied["/copied/"], type(original_dir)("/copied/", True, b"", original_dir.modified, original_dir.properties, original_dir.lock_token, original_dir.versions, original_dir.labels))
+        self.assertEqual(copied["/copied/readme.txt"], type(original)("/copied/readme.txt", False, original.content, original.modified, original.properties, original.lock_token, original.versions, original.labels))
+        self.assertEqual(self.request("MOVE", "/copied/", headers={"Destination": "http://127.0.0.1:18080/moved/"})[0], 201)
+        moved = self.server.snapshot()
+        self.assertNotIn("/copied/", moved)
+        self.assertNotIn("/copied/readme.txt", moved)
+        self.assertEqual(moved["/moved/readme.txt"].content, original.content)
+        self.assertEqual(moved["/moved/readme.txt"].properties, original.properties)
+        self.assertEqual(self.request("DELETE", "/moved/")[0], 204)
+        self.assertNotIn("/moved/", self.server.snapshot())
+        self.assertNotIn("/moved/readme.txt", self.server.snapshot())
+
+    def test_exceptional_context_exit_closes_server(self):
+        self.server.close()
+        try:
+            with self.assertRaisesRegex(ValueError, "expected"):
+                with WebDAVServer() as server:
+                    server.start()
+                    raise ValueError("expected")
+            connection = socket.socket()
+            try:
+                connection.settimeout(1)
+                self.assertNotEqual(connection.connect_ex(("127.0.0.1", 18080)), 0)
+            finally:
+                connection.close()
+        finally:
+            self.server.start()
 
     def test_propfind_mkcol_delete_move_and_copy(self):
         status, body, _ = self.request("PROPFIND", "/", headers={"Depth": "1"})
