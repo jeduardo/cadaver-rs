@@ -51,7 +51,7 @@ def run_program(binary: Path, arguments: Sequence[str], input_bytes: bytes,
         directory.mkdir(parents=True)
     child_env = os.environ.copy()
     child_env.update(env)
-    child_env.update({"HOME": str(home), "TERM": "xterm", "LC_ALL": "C", "LANG": "C"})
+    child_env.update({"HOME": str(home), "TERM": "xterm", "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8"})
     args = ["cadaver", *map(str, arguments)]
     if not use_pty:
         process = subprocess.Popen(args, executable=str(binary), cwd=str(work), env=child_env,
