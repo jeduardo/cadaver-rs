@@ -1,0 +1,10 @@
+open http://127.0.0.1:18080/
+close
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004lError: Location does not advertise WebDAV class 1 support.
+[?2004hdav:!> close
+[?2004lThe `close' command can only be used when connected to the server.
+Try running `open' first (see `help open' for more details).
+[?2004hdav:!> quit
+[?2004l

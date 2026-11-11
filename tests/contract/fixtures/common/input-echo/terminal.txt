@@ -1,4 +1,6 @@
 echo hello
 quit
-dav:!> hello 
-dav:!> 
+[?2004hdav:!> echo hello
+[?2004lhello 
+[?2004hdav:!> quit
+[?2004l

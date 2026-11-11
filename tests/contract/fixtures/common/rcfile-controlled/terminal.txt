@@ -1,0 +1,4 @@
+quit
+quiet is a boolean option.
+[?2004hdav:!> quit
+[?2004l

@@ -5,9 +5,16 @@ set debug nonsense
 set unknown x
 set tolerant maybe
 quit
-dav:!> Invalid value for lockscope. Try `set lockscope' for more info.
-dav:!> Invalid value for lockdepth. Try `set lockdepth' for more info.
-dav:!> dav:!> Debug option nonsense unknown.
-dav:!> Unknown option: unknown.
-dav:!> tolerant is a boolean option.
-dav:!> 
+[?2004hdav:!> set lockscope bad
+[?2004lInvalid value for lockscope. Try `set lockscope' for more info.
+[?2004hdav:!> set lockdepth 9
+[?2004lInvalid value for lockdepth. Try `set lockdepth' for more info.
+[?2004hdav:!> set searchdepth 2
+[?2004l[?2004hdav:!> set debug nonsense
+[?2004lDebug option nonsense unknown.
+[?2004hdav:!> set unknown x
+[?2004lUnknown option: unknown.
+[?2004hdav:!> set tolerant maybe
+[?2004ltolerant is a boolean option.
+[?2004hdav:!> quit
+[?2004l

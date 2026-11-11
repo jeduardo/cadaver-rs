@@ -1,0 +1,13 @@
+set lockscope bad
+set lockdepth 9
+set searchdepth 2
+set debug nonsense
+set unknown x
+set tolerant maybe
+quit
+dav:!> Invalid value for lockscope. Try `set lockscope' for more info.
+dav:!> Invalid value for lockdepth. Try `set lockdepth' for more info.
+dav:!> dav:!> Debug option nonsense unknown.
+dav:!> Unknown option: unknown.
+dav:!> tolerant is a boolean option.
+dav:!> 

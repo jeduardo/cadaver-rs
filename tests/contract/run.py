@@ -19,7 +19,20 @@ def fixture_directory(root, profile, case_id):
     return override if override.is_dir() else Path(root) / "common" / case_id
 
 
-def compare_result(case, result, fixture_dir, update_fixtures=False):
+def update_fixture_for_profile(root, profile, case_id, actual):
+    common = Path(root) / "common" / case_id
+    destination = common
+    if common.is_dir():
+        existing = {p.name: p.read_bytes() for p in common.iterdir() if p.is_file()}
+        if existing != actual:
+            destination = Path(root) / profile / case_id
+    destination.mkdir(parents=True, exist_ok=True)
+    for name, value in actual.items():
+        (destination / name).write_bytes(value)
+    return destination
+
+
+def compare_result(case, result, fixture_dir, update_fixtures=False, fixture_root=None, profile="readline"):
     if result.timed_out:
         raise AssertionError("case %s failed: process timed out" % case.id)
     if result.exit_code != case.expected_status:
@@ -32,9 +45,12 @@ def compare_result(case, result, fixture_dir, update_fixtures=False):
         actual.update({"stdout.txt": result.stdout, "stderr.txt": result.stderr})
     fixture_dir = Path(fixture_dir)
     if update_fixtures:
-        fixture_dir.mkdir(parents=True, exist_ok=True)
-        for name, value in actual.items():
-            (fixture_dir / name).write_bytes(value)
+        if fixture_root is not None:
+            update_fixture_for_profile(fixture_root, profile, case.id, actual)
+        else:
+            fixture_dir.mkdir(parents=True, exist_ok=True)
+            for name, value in actual.items():
+                (fixture_dir / name).write_bytes(value)
         return
     errors = []
     for name, value in actual.items():
@@ -59,10 +75,15 @@ def run_case(binary, case, fixture_root=FIXTURES, profile="readline", update_fix
     try:
         server = WebDAVServer()
         server.start()
-        result = run_program(Path(binary), case.arguments, case.input_bytes, workspace,
-                             {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "TERM": "xterm"},
-                             case.use_pty, case.timeout_seconds)
-        compare_result(case, result, fixture, update_fixtures)
+        home = workspace / "home"
+        if case.id == "open-close-success":
+            server.require_auth("test", "secret")
+        arguments = tuple(str(home / "test.rc") if arg == "$HOME/test.rc" else arg for arg in case.arguments)
+        result = run_program(Path(binary), arguments, case.input_bytes, workspace,
+                             {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "TERM": "xterm", **dict(case.environment or {})},
+                             case.use_pty, case.timeout_seconds,
+                             setup=(lambda home, _work: case.setup(home, server)) if case.setup else None)
+        compare_result(case, result, fixture, update_fixtures, fixture_root, profile)
         for check in case.outcome_checks:
             check(server, workspace / "work")
     finally:

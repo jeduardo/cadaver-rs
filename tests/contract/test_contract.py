@@ -112,6 +112,23 @@ class ContractTests(unittest.TestCase):
         compare_result(case, result, self.common, update_fixtures=True)
         self.assertEqual((self.common / "stdout.txt").read_bytes(), b"new\n")
 
+    def test_profile_update_promotes_difference_without_overwriting_common(self):
+        from run import update_fixture_for_profile
+        (self.common / "stdout.txt").write_bytes(b"readline\n")
+        profile_root = self.root / "fixtures"
+        common = profile_root / "common" / "sample"
+        common.mkdir(parents=True)
+        (common / "status.txt").write_bytes(b"0\n")
+        (common / "stderr.txt").write_bytes(b"")
+        (common / "stdout.txt").write_bytes(b"readline\n")
+        target = update_fixture_for_profile(profile_root, "no-readline", "sample", {
+            "status.txt": b"0\n", "stdout.txt": b"no readline\n", "stderr.txt": b""})
+        self.assertEqual(target, profile_root / "no-readline" / "sample")
+        self.assertEqual((common / "stdout.txt").read_bytes(), b"readline\n")
+        update_fixture_for_profile(profile_root, "readline", "sample", {
+            "status.txt": b"0\n", "stdout.txt": b"readline\n", "stderr.txt": b""})
+        self.assertFalse((profile_root / "readline" / "sample").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

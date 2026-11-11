@@ -24,6 +24,16 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual((result.stdout, result.stderr, result.exit_code), (b"out\n", b"err\n", 7))
         self.assertFalse(result.timed_out)
 
+    def test_environment_removal_and_setup_callback(self):
+        marker = self.root / "setup-marker"
+        setup = lambda home, work: marker.write_text(str(home))
+        code = "import os,pathlib; print('HOME=' + str('HOME' in os.environ)); print(pathlib.Path(%r).read_text())" % str(marker)
+        result = run_program(self.binary, ["-c", code], b"", self.root,
+                             {"HOME": None}, False, 3, setup=setup)
+        self.assertEqual(result.exit_code, 0)
+        self.assertIn(b"HOME=False", result.stdout)
+        self.assertIn(str(self.root / "home").encode(), result.stdout)
+
     def test_pty_capture_echo_and_status(self):
         result = run_program(self.binary, ["-c", "import sys; line=sys.stdin.readline(); print('got:'+line.strip()); sys.exit(9)"], b"hello\n", self.root, {}, True, 3)
         self.assertIn(b"hello\r\n", result.terminal)

@@ -6,11 +6,14 @@ describe
 lcd
 lls extra
 quit
-dav:!> The `open' command takes at most 1 argument:
+[?2004hdav:!> open one two
+[?2004lThe `open' command takes at most 1 argument:
   open URL : Open connection to given URL
-dav:!> The `close' command takes no arguments:
+[?2004hdav:!> close extra
+[?2004lThe `close' command takes no arguments:
   close : Close current connection
-dav:!> Options:
+[?2004hdav:!> set
+[?2004lOptions:
         tolerant: off
        overwrite: on
        expect100: off
@@ -34,9 +37,14 @@ dav:!> Options:
        lockscope: exclusive
        lockdepth: infinite
      searchdepth: infinity
-dav:!> The `unset' command requires 1 argument:
+[?2004hdav:!> unset
+[?2004lThe `unset' command requires 1 argument:
   unset [option] [value] : Unsets or clears value from option.
-dav:!> The `describe' command requires 1 argument:
+[?2004hdav:!> describe
+[?2004lThe `describe' command requires 1 argument:
   describe option : Describe an option variable
-dav:!> dav:!> lls: cannot access 'extra': No such file or directory
-dav:!> 
+[?2004hdav:!> lcd
+[?2004l[?2004hdav:!> lls extra
+[?2004llls: cannot access 'extra': No such file or directory
+[?2004hdav:!> quit
+[?2004l
