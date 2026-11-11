@@ -56,3 +56,19 @@ Ran the exact bounded Docker command from the fix brief:
 `docker run --rm -v "$PWD:/work" -w /work cadaver-contract-debian:bookworm bash -lc 'timeout 30s python3 -m unittest discover -s tests/contract -p "test_contract.py" -v && timeout 30s python3 -m unittest discover -s tests/contract -p "test_harness.py" -v'`
 
 Result: contract tests 8/8 OK; harness tests 5/5 OK.
+
+## Corrective fix round 2
+
+### TDD evidence
+
+RED: added `test_server_constructor_failure_removes_created_workspace`; the bounded Debian Docker contract run failed because `/tmp/cadaver-contract` remained after the patched `WebDAVServer` constructor raised (`AssertionError: True is not false`).
+
+GREEN: moved server construction into the workspace cleanup `try/finally`, initialized the server to `None`, and close it only when construction succeeded.
+
+### Validation
+
+Ran the exact bounded Docker command from the fix brief:
+
+`docker run --rm -v "$PWD:/work" -w /work cadaver-contract-debian:bookworm bash -lc 'timeout 30s python3 -m unittest discover -s tests/contract -p "test_contract.py" -v && timeout 30s python3 -m unittest discover -s tests/contract -p "test_harness.py" -v'`
+
+Result: contract tests 9/9 OK; harness tests 5/5 OK.

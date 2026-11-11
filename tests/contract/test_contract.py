@@ -90,6 +90,15 @@ class ContractTests(unittest.TestCase):
             if workspace.exists():
                 shutil.rmtree(workspace)
 
+    def test_server_constructor_failure_removes_created_workspace(self):
+        import run as runner
+        from unittest.mock import patch
+
+        with patch.object(runner, "WebDAVServer", side_effect=RuntimeError("constructor failed")):
+            with self.assertRaisesRegex(RuntimeError, "constructor failed"):
+                run_case(self.root / "missing", self.case)
+        self.assertFalse(runner.WORKSPACE.exists())
+
     def test_missing_fixture_has_explicit_error(self):
         (self.common / "stdout.txt").unlink()
         with self.assertRaisesRegex(AssertionError, "missing fixture.*stdout.txt"):
