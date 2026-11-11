@@ -20,6 +20,11 @@ def fixture_directory(root, profile, case_id):
 
 
 def compare_result(case, result, fixture_dir, update_fixtures=False):
+    if result.timed_out:
+        raise AssertionError("case %s failed: process timed out" % case.id)
+    if result.exit_code != case.expected_status:
+        raise AssertionError("case %s failed: status: expected %s, got %s" %
+                             (case.id, case.expected_status, result.exit_code))
     actual = {"status.txt": (str(result.exit_code) + "\n").encode()}
     if case.use_pty:
         actual["terminal.txt"] = result.terminal
@@ -34,23 +39,22 @@ def compare_result(case, result, fixture_dir, update_fixtures=False):
     errors = []
     for name, value in actual.items():
         fixture = fixture_dir / name
-        expected = fixture.read_bytes() if fixture.exists() else None
+        if not fixture.is_file():
+            errors.append(f"missing fixture {fixture}")
+            continue
+        expected = fixture.read_bytes()
         if expected != value:
             errors.append(f"{name}: expected {expected!r}, got {value!r}")
-    if result.timed_out:
-        errors.append("process timed out")
-    if result.exit_code != case.expected_status:
-        errors.append(f"status: expected {case.expected_status}, got {result.exit_code}")
     if errors:
         raise AssertionError("case %s failed: %s" % (case.id, "; ".join(errors)))
 
 
 def run_case(binary, case, fixture_root=FIXTURES, profile="readline", update_fixtures=False):
     workspace = WORKSPACE
-    if workspace.exists():
-        shutil.rmtree(workspace)
-    workspace.mkdir(parents=True)
+    workspace.mkdir(parents=True, exist_ok=False)
+    created_workspace = True
     server = WebDAVServer()
+    fixture_root = Path(case.fixture_dir).parent.parent
     fixture = fixture_directory(fixture_root, profile, case.id)
     try:
         server.start()
@@ -62,7 +66,8 @@ def run_case(binary, case, fixture_root=FIXTURES, profile="readline", update_fix
             check(server, workspace / "work")
     finally:
         server.close()
-        shutil.rmtree(workspace, ignore_errors=True)
+        if created_workspace:
+            shutil.rmtree(workspace, ignore_errors=True)
 
 
 def main(argv=None):
