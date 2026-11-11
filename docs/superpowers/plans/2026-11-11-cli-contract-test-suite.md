@@ -22,7 +22,7 @@ contract.
 
 ## Global Constraints
 
-- Initial baseline: Linux.
+- Initial baseline: Debian 12 (Bookworm) in a Linux container.
 - Build profiles: readline enabled and readline disabled. Run the contract
   suite against both profiles.
 - Test runner and local server: Python 3, using the standard library unless
@@ -516,15 +516,18 @@ git commit -m "test: cover WebDAV command contract"
   using `CFLAGS='-O0 -g --coverage'` and `LDFLAGS='--coverage'`.
 - Produces: `tests/contract/coverage.sh --output-dir PATH`, which builds both
   profiles, runs the contract suite, and writes gcov line and branch reports.
-- Produces: a GitHub Actions job on `ubuntu-22.04` that runs both profiles.
+- Produces: a GitHub Actions job using Debian Bookworm that runs both
+  profiles.
 
 - [ ] **Step 1: Test CI and coverage entry points**
 
-Add a Linux CI job on `ubuntu-22.04` that installs Autoconf, Automake,
-Libtool, gettext, `libreadline-dev`, and `libssl-dev`. The job checks out
-submodules, runs `./autogen.sh`, builds both profiles, and runs the contract
-runner against both binaries. Run `coverage.sh` on both profiles as a local
-smoke check and confirm it rejects missing coverage data.
+Add a GitHub Actions job on `ubuntu-22.04` with the
+`debian:bookworm-slim` job container. Install Git, Autoconf, Automake,
+Build Essential, gettext, ncurses, readline, OpenSSL, libxml2, Libtool,
+pkg-config, and Python 3. Check out submodules, run
+`./autogen.sh`, build both profiles, and run the contract runner against both
+binaries. Run `coverage.sh` on both profiles as a local smoke check and
+confirm it rejects missing coverage data.
 
 - [ ] **Step 2: Implement coverage and user documentation**
 
