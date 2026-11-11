@@ -1,4 +1,5 @@
 import http.client
+from dataclasses import replace
 import socket
 import unittest
 import xml.etree.ElementTree as ET
@@ -69,8 +70,8 @@ class WebDAVServerTests(unittest.TestCase):
         moved = self.server.snapshot()
         self.assertNotIn("/copied/", moved)
         self.assertNotIn("/copied/readme.txt", moved)
-        self.assertEqual(moved["/moved/readme.txt"].content, original.content)
-        self.assertEqual(moved["/moved/readme.txt"].properties, original.properties)
+        self.assertEqual(moved["/moved/"], replace(original_dir, path="/moved/"))
+        self.assertEqual(moved["/moved/readme.txt"], replace(original, path="/moved/readme.txt"))
         self.assertEqual(self.request("DELETE", "/moved/")[0], 204)
         self.assertNotIn("/moved/", self.server.snapshot())
         self.assertNotIn("/moved/readme.txt", self.server.snapshot())
