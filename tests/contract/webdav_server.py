@@ -61,7 +61,10 @@ class WebDAVServer:
                 with owner._lock:
                     if not owner._authorized(self): return
                     if path not in owner._resources: return self._respond(404, b"Not Found")
-                    del owner._resources[path]
+                    prefix = path if path.endswith("/") else path + "/"
+                    for resource_path in list(owner._resources):
+                        if resource_path == path or resource_path == prefix or resource_path.startswith(prefix):
+                            del owner._resources[resource_path]
                 self._respond(204, b"")
             def do_PROPFIND(self):
                 path = self._path()
@@ -79,11 +82,23 @@ class WebDAVServer:
                 dest = urlsplit(self.headers.get("Destination", "")).path
                 with owner._lock:
                     if not owner._authorized(self): return
-                    if src not in owner._resources: return self._respond(404, b"Not Found")
+                    source = src if src in owner._resources else src.rstrip("/") + "/"
+                    if source not in owner._resources: return self._respond(404, b"Not Found")
                     if not dest: return self._respond(400, b"Bad Request")
-                    resource = owner._resources[src]
-                    owner._resources[dest] = replace(resource, path=dest)
-                    if move: del owner._resources[src]
+                    if owner._resources[source].is_collection:
+                        source_prefix = source.rstrip("/") + "/"
+                        destination = dest.rstrip("/") + "/"
+                        selected = [p for p in owner._resources if p == source or p.startswith(source_prefix)]
+                        for old_path in selected:
+                            new_path = destination + old_path[len(source_prefix):] if old_path != source else destination
+                            owner._resources[new_path] = replace(owner._resources[old_path], path=new_path)
+                        if move:
+                            for old_path in selected:
+                                del owner._resources[old_path]
+                    else:
+                        destination = dest
+                        owner._resources[destination] = replace(owner._resources[source], path=destination)
+                        if move: del owner._resources[source]
                 self._respond(201, b"")
             def _serve_read(self, head=False):
                 path = self._path()
@@ -131,6 +146,14 @@ class WebDAVServer:
 
     def require_auth(self, username, password):
         self._auth = (username, password)
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
 
     def start(self):
         if self._httpd is not None:
