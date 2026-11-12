@@ -112,8 +112,15 @@ class WebDAVServerTests(unittest.TestCase):
         self.assertEqual(self.request("PUT", "/missing/child", b"x")[0], 409)
         self.assertEqual(self.server.snapshot(), before)
         self.server.require_auth("user", "secret")
+        self.assertEqual(self.server.authenticated_request_count, 0)
         self.assertEqual(self.request("GET", "/collection/readme.txt")[0], 401)
-        self.assertEqual(self.request("GET", "/collection/readme.txt", headers={"Authorization": "Basic dXNlcjpzZWNyZXQ="})[0], 200)
+        self.assertEqual(self.server.authenticated_request_count, 0)
+        headers = {"Authorization": "Basic dXNlcjpzZWNyZXQ="}
+        response = self.request(
+            "GET", "/collection/readme.txt", headers=headers
+        )
+        self.assertEqual(response[0], 200)
+        self.assertEqual(self.server.authenticated_request_count, 1)
         self.assertEqual(self.server.snapshot(), before)
 
 

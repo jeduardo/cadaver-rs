@@ -27,7 +27,7 @@ ROOT = Path(__file__).with_name("fixtures")
 
 
 def c(id, args=(), commands=None, pty=True, status=0, environment=None,
-      setup=None, wait_for=None):
+      setup=None, wait_for=None, outcome_checks=()):
     return Case(
         id=id,
         arguments=tuple(args),
@@ -36,6 +36,7 @@ def c(id, args=(), commands=None, pty=True, status=0, environment=None,
         timeout_seconds=5,
         expected_status=status,
         fixture_dir=ROOT / "common" / id,
+        outcome_checks=outcome_checks,
         environment=environment or {},
         setup=setup,
         wait_for=wait_for,
@@ -55,6 +56,11 @@ def netrc_setup(home, _server):
 def auth_setup(home, server):
     server.require_auth("test", "secret")
     netrc_setup(home, server)
+
+
+def authenticated_open_check(server, _work):
+    if server.authenticated_request_count == 0:
+        raise AssertionError("open did not use authenticated WebDAV access")
 
 
 CASES = (
@@ -89,7 +95,8 @@ CASES = (
     )),
     c("invalid-options", commands=(
         "set lockscope bad\nset lockdepth 9\nset searchdepth 2\n"
-        "set debug nonsense\nset unknown x\nset tolerant maybe\nquit\n"
+        "set debug nonsense\nset unknown x\nset tolerant maybe\n"
+        "set\nquit\n"
     )),
     c("local-commands", commands="lpwd\nlcd .\nlpwd\nlls .\nquit\n"),
     c("argument-errors", commands=(
@@ -108,5 +115,6 @@ CASES = (
     c("eof", commands="\x04", wait_for=b"dav:!> "),
     c("open-close-success", commands=(
         "open http://127.0.0.1:18080/\npwd\nclose\nquit\n"
-    ), setup=auth_setup),
+    ), setup=auth_setup,
+      outcome_checks=(authenticated_open_check,)),
 )

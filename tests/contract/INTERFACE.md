@@ -47,10 +47,11 @@ and then closes it.
 `searchorder`, `searchdorder`, `debug`, `lockscope`, `lockdepth`, and
 `searchdepth`. Boolean options use the supported `set name` or `unset name`
 syntax. `invalid-options` covers invalid values for `lockscope`, `lockdepth`,
-`searchdepth`, `debug`, and `tolerant`, plus an unknown option.
+`debug`, and `tolerant`, plus an unknown option. `searchdepth 2` falls back to
+`infinity`, which the captured option list confirms.
 
 ## Interactive profiles
 
-`readline-prompt`, `eof`, and `input-echo` run with both build profiles. The EOF
-case sends Ctrl-D after the prompt appears. Profile-specific fixtures are used
-when output bytes differ.
+`readline-prompt`, `eof`, and `input-echo` run with both build profiles. The
+EOF case sends Ctrl-D after the prompt appears. Profile-specific fixtures are
+used when output bytes differ.

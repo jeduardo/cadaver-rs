@@ -4,6 +4,7 @@ set searchdepth 2
 set debug nonsense
 set unknown x
 set tolerant maybe
+set
 quit
 [?2004hdav:!> set lockscope bad
 [?2004lInvalid value for lockscope. Try `set lockscope' for more info.
@@ -16,5 +17,30 @@ quit
 [?2004lUnknown option: unknown.
 [?2004hdav:!> set tolerant maybe
 [?2004ltolerant is a boolean option.
+[?2004hdav:!> set
+[?2004lOptions:
+        tolerant: off
+       overwrite: on
+       expect100: off
+            utf8: on
+           quiet: on
+       searchall: on
+       keepalive: on
+       lockowner: unset
+       lockstore: /tmp/cadaver-contract/home/.cadaver-locks
+          editor: unset
+     client-cert: unset
+ client-cert-uri: unset
+       namespace: http://webdav.org/cadaver/custom-properties/
+           pager: unset
+           proxy: unset
+      proxy-port: unset
+     systemproxy: off
+     searchorder: unset
+    searchdorder: unset
+           debug: {}
+       lockscope: exclusive
+       lockdepth: infinite
+     searchdepth: infinity
 [?2004hdav:!> quit
 [?2004l

@@ -149,6 +149,7 @@ class WebDAVServer:
         self._thread = None
 
     def _reset_state(self):
+        self._authenticated_request_count = 0
         self._resources = {
             "/": ResourceState("/", True, b"", self.FIXED_TIME, {}, None, (), ()),
             "/collection/": ResourceState("/collection/", True, b"", self.FIXED_TIME, {}, None, (), ()),
@@ -161,6 +162,7 @@ class WebDAVServer:
         supplied = handler.headers.get("Authorization", "")
         expected = "Basic " + base64.b64encode(":".join(self._auth).encode()).decode()
         if supplied == expected:
+            self._authenticated_request_count += 1
             return True
         handler.send_response(401)
         handler.send_header("WWW-Authenticate", 'Basic realm="WebDAV"')
@@ -193,6 +195,11 @@ class WebDAVServer:
         with self._lock:
             self._reset_state()
             self._auth = None
+
+    @property
+    def authenticated_request_count(self):
+        with self._lock:
+            return self._authenticated_request_count
 
     def snapshot(self):
         with self._lock:
