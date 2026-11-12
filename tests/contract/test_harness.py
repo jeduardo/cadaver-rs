@@ -34,6 +34,15 @@ class HarnessTests(unittest.TestCase):
         self.assertIn(b"HOME=False", result.stdout)
         self.assertIn(str(self.root / "home").encode(), result.stdout)
 
+    def test_pty_wait_for_marker_before_sending_input(self):
+        code = "import sys; print('READY>', end='', flush=True); print('got:'+sys.stdin.readline().strip())"
+        result = run_program(
+            self.binary, ["-c", code], b"hello\n", self.root, {}, True, 3,
+            wait_for=b"READY>",
+        )
+        self.assertIn(b"READY>", result.terminal)
+        self.assertIn(b"got:hello", result.terminal)
+
     def test_pty_capture_echo_and_status(self):
         result = run_program(self.binary, ["-c", "import sys; line=sys.stdin.readline(); print('got:'+line.strip()); sys.exit(9)"], b"hello\n", self.root, {}, True, 3)
         self.assertIn(b"hello\r\n", result.terminal)

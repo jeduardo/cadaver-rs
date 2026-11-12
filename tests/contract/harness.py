@@ -42,7 +42,8 @@ def _terminate(process: subprocess.Popen) -> int:
 
 def run_program(binary: Path, arguments: Sequence[str], input_bytes: bytes,
                 cwd: Path, env: Mapping[str, str | None], use_pty: bool,
-                timeout_seconds: float = 15.0, setup=None) -> RunResult:
+                timeout_seconds: float = 15.0, setup=None,
+                wait_for: bytes | None = None) -> RunResult:
     cwd = Path(cwd)
     home, work = cwd / "home", cwd / "work"
     for directory in (home, work):
@@ -90,6 +91,7 @@ def run_program(binary: Path, arguments: Sequence[str], input_bytes: bytes,
     deadline = time.monotonic() + timeout_seconds
     sent = 0
     timed_out = False
+    marker_seen = wait_for is None
     os.set_blocking(master, False)
     pty_eof = False
     try:
@@ -99,11 +101,14 @@ def run_program(binary: Path, arguments: Sequence[str], input_bytes: bytes,
                 timed_out = True
                 _terminate(process)
             readers = [master]
-            writers = [master] if sent < len(input_bytes) and remaining > 0 else []
+            if wait_for is not None and wait_for in captured:
+                marker_seen = True
+            writers = [master] if marker_seen and sent < len(input_bytes) and remaining > 0 else []
             ready, writable, _ = select.select(readers, writers, [], min(max(remaining, 0), .05))
             if writable:
                 try:
-                    sent += os.write(master, input_bytes[sent:])
+                    chunk = input_bytes[sent:]
+                    sent += os.write(master, chunk)
                 except BlockingIOError:
                     pass
             if ready:

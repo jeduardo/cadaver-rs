@@ -1,26 +1,56 @@
 # CLI interface inventory (Task 5)
 
-All entries below are registered in `tests/contract/cases.py`; Task 6/7 WebDAV-specific behavior remains pending.
+Entries map to cases in `tests/contract/cases.py`. Task 6/7 WebDAV behavior
+beyond basic open and close remains pending.
 
 ## Startup
 
 | Interface | Case IDs |
 |---|---|
-| `-h`, `--help` | help-short, help-long |
-| `-V`, `--version` | version-short, version-long |
-| `-t`, `--tolerant` | tolerant-flag, tolerant-long |
-| `-r`, `--rcfile`; controlled rc | rcfile-flag, rcfile-controlled |
-| `-p`, `--proxy` | proxy-flag |
-| invalid `-e`, invalid option | invalid-e, invalid-flag |
-| missing URL, extra URL | no-url, missing-url |
-| missing HOME, unreadable rc | missing-home, unreadable-rc |
+| `-h`, `--help` | `help-short`, `help-long` |
+| `-V`, `--version` | `version-short`, `version-long` |
+| `-t`, `--tolerant` | `tolerant-flag`, `tolerant-long` |
+| `-r`, `--rcfile` | `rcfile-flag`, `rcfile-controlled` |
+| `-p`, `--proxy` | `proxy-flag`, `proxy-long` |
+| Invalid `-e` and option | `invalid-e`, `invalid-flag` |
+| Missing and extra URL | `no-url`, `missing-url` |
+| Missing HOME and unreadable rc | `missing-home`, `unreadable-rc` |
 
-## Commands, aliases, and interactive behavior
+`rcfile-controlled` loads `set tolerant` from a test rc file. The captured
+option list confirms `tolerant: on`. `unreadable-rc` passes the existing HOME
+directory as the rc file path.
 
-`help`, `h`, `?`, `about`, `open`, `close`, `quit`: commands-aliases; successful authenticated `open` then `close`: open-close-success. `exit`: quit-aliases. `bye`: bye-alias. `set`, `unset`, `describe`, `echo`: set-options and invalid-options. `lpwd`, `lcd`, `lls`: local-commands. Unknown command: unknown-command. Argument-count errors: argument-errors. EOF: eof. Readline prompt and echo: readline-prompt, input-echo; the same cases run for both readline and no-readline profiles.
+## Commands and aliases
+
+| Interface | Case IDs |
+|---|---|
+| `help`, `h`, `?`, `about` | `commands-aliases` |
+| Disconnected `open` and `close` | `commands-aliases` |
+| Successful authenticated `open`, `pwd`, and `close` | `open-close-success` |
+| `quit` | `commands-aliases` |
+| `exit` | `quit-aliases` |
+| `bye` | `bye-alias` |
+| `set`, `unset`, `describe`, and `echo` | `set-options`, `invalid-options` |
+| `lpwd`, `lcd`, and `lls` | `local-commands` |
+| Unknown command | `unknown-command` |
+| Argument-count errors | `argument-errors` |
+
+The successful open case uses a server that requires credentials from the
+controlled `.netrc` file. Its transcript confirms the connection with `pwd`
+and then closes it.
 
 ## Runtime options
 
-`set-options` exercises every listed option: `tolerant`, `overwrite`, `expect100`, `utf8`, `quiet`, `searchall`, `keepalive`, `lockowner`, `lockstore`, `editor`, `client-cert`, `client-cert-uri`, `namespace`, `pager`, `proxy`, `proxy-port`, `systemproxy`, `searchorder`, `searchdorder`, `debug`, `lockscope`, `lockdepth`, `searchdepth`. `invalid-options` exercises handled invalid values for `lockscope`, `lockdepth`, `searchdepth`, `debug`, unknown option, and `tolerant`.
+`set-options` covers `tolerant`, `overwrite`, `expect100`, `utf8`, `quiet`,
+`searchall`, `keepalive`, `lockowner`, `lockstore`, `editor`, `client-cert`,
+`client-cert-uri`, `namespace`, `pager`, `proxy`, `proxy-port`, `systemproxy`,
+`searchorder`, `searchdorder`, `debug`, `lockscope`, `lockdepth`, and
+`searchdepth`. Boolean options use the supported `set name` or `unset name`
+syntax. `invalid-options` covers invalid values for `lockscope`, `lockdepth`,
+`searchdepth`, `debug`, and `tolerant`, plus an unknown option.
 
-Server-backed behavior beyond basic open/close is Task 6/7 and intentionally pending.
+## Interactive profiles
+
+`readline-prompt`, `eof`, and `input-echo` run with both build profiles. The EOF
+case sends Ctrl-D after the prompt appears. Profile-specific fixtures are used
+when output bytes differ.
