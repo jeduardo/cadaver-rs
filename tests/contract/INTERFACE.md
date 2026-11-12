@@ -29,6 +29,8 @@ incomplete; see the local Task 6 report.
 | `ls`, `cd`, `pwd`, `mkdir`, `rmcol`, `cp`, `mv`, `rename`, `rm` | `resource-commands` |
 | Missing remote listing | `resource-missing` |
 | `get`, `resumeget`, `put`, `mget`, `mput` | `get-put-transfer` (downloaded and uploaded bytes asserted) |
+| `cat`, `head`, `less`, `more` | `content-commands` |
+| `edit` | `content-commands` (edited server bytes asserted) |
 | Missing transfer sources | `transfer-missing` |
 
 ## Runtime options and profiles
@@ -41,7 +43,5 @@ incomplete; see the local Task 6 report.
 
 `readline-prompt`, `eof`, and `input-echo` run with both build profiles.
 
-Not yet covered: `resumeget`, `cat`, `less`/`more`, `head`, `edit`, complete
-local-file error checks, and representative server error outcomes. The checked-in
-fake pager/editor helpers have not yet been integrated into cases. Task 6
-completion is not claimed.
+Not yet covered: complete local-file error checks and representative server
+error outcomes. Task 6 completion is not claimed.
