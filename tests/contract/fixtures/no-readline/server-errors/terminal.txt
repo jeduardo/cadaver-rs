@@ -1,0 +1,14 @@
+open http://127.0.0.1:18080/
+mkcol collection
+put controlled-upload.txt missing-parent/blocked.txt
+get absent.txt
+quit
+dav:!> dav:/> Creating `collection': failed:
+405 Method Not Allowed
+dav:/> Uploading controlled-upload.txt to `/missing-parent/blocked.txt':
+ failed:
+409 Conflict
+dav:/> Downloading `absent.txt' to `absent.txt':
+ failed:
+404 Not Found
+dav:/> Connection to `127.0.0.1' closed.

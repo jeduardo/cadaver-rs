@@ -21,10 +21,13 @@ class Case:
     environment: Mapping[str, str | None] = field(default_factory=dict)
     setup: Setup | None = None
     wait_for: bytes | None = None
-    terminal_normalizations: tuple[tuple[bytes, int, bytes], ...] = ()
+    terminal_normalizations: tuple[tuple[bytes, bytes], ...] = ()
 
 
 ROOT = Path(__file__).with_name("fixtures")
+PROGRESS_NORMALIZATION = (
+    rb"\rProgress: \[[=> ]+\] +[0-9]+\.[0-9]% of [0-9]+ bytes", b""
+)
 
 
 def c(id, args=(), commands=None, pty=True, status=0, environment=None,
@@ -114,6 +117,39 @@ def missing_resource_check(server, _work):
                  "/collection/missing-alias-move.txt"):
         if path in state:
             raise AssertionError("missing resource unexpectedly exists: " + path)
+
+
+def server_errors_setup(_home, work, _server):
+    (work / "controlled-upload.txt").write_bytes(b"controlled upload\n")
+
+
+def transfer_missing_check(server, work):
+    for name in ("missing-parent/destination.txt", "resume-missing.txt"):
+        if (work / name).exists():
+            raise AssertionError("failed download created local path: " + name)
+    absent_get = work / "absent.txt"
+    if not absent_get.is_file():
+        raise AssertionError("missing remote GET did not create destination")
+    if absent_get.read_bytes() != b"":
+        raise AssertionError("missing remote GET destination is not empty")
+    for name in ("absent-local.txt", "absent-multi.txt"):
+        if (work / name).exists():
+            raise AssertionError("missing local upload source exists: " + name)
+    state = server.snapshot()
+    expected_paths = {"/", "/collection/", "/collection/readme.txt"}
+    if set(state) != expected_paths:
+        raise AssertionError("failed transfers changed remote paths")
+    if state["/collection/readme.txt"].content != b"Hello, WebDAV!\n":
+        raise AssertionError("failed transfer changed existing resource bytes")
+
+
+def server_errors_check(server, _work):
+    state = server.snapshot()
+    expected_paths = {"/", "/collection/", "/collection/readme.txt"}
+    if set(state) != expected_paths:
+        raise AssertionError("failed server operations changed remote paths")
+    if state["/collection/readme.txt"].content != b"Hello, WebDAV!\n":
+        raise AssertionError("failed server operation changed existing bytes")
 
 
 def transfer_setup(home, work, server):
@@ -227,7 +263,8 @@ CASES = (
         "mget readme.txt second.txt\n"
         "mput 'upload space-☃.txt' 'second upload.txt'\nquit\n"
     ), setup=transfer_setup,
-       outcome_checks=(transfer_outcome_check,)),
+       outcome_checks=(transfer_outcome_check,),
+       terminal_normalizations=(PROGRESS_NORMALIZATION,)),
     c("content-commands", commands=(
         "open http://127.0.0.1:18080/\ncd collection\n"
         "cat readme.txt\nhead readme.txt\n"
@@ -239,10 +276,24 @@ CASES = (
        environment={"PAGER": "/work/tests/contract/helpers/fake-pager.py",
                     "EDITOR": "/work/tests/contract/helpers/fake-editor.py"},
        outcome_checks=(content_edit_check,),
-       terminal_normalizations=((
-           b"/tmp/cadaver-edit-", 6, b"XXXXXX"
-       ),)),
+       terminal_normalizations=(
+           PROGRESS_NORMALIZATION,
+           (rb"/tmp/cadaver-edit-[A-Za-z0-9]{6}",
+            b"/tmp/cadaver-edit-XXXXXX"),
+       )),
     c("transfer-missing", commands=(
-        "open http://127.0.0.1:18080/\nget absent.txt\nput absent-local.txt\nquit\n"
-    )),
+        "open http://127.0.0.1:18080/\n"
+        "get absent.txt\nget collection/readme.txt "
+        "missing-parent/destination.txt\n"
+        "resumeget collection/readme.txt resume-missing.txt\n"
+        "put absent-local.txt\nmput absent-multi.txt\nquit\n"
+    ), outcome_checks=(transfer_missing_check,),
+       terminal_normalizations=(PROGRESS_NORMALIZATION,)),
+    c("server-errors", commands=(
+        "open http://127.0.0.1:18080/\nmkcol collection\n"
+        "put controlled-upload.txt missing-parent/blocked.txt\n"
+        "get absent.txt\nquit\n"
+    ), setup=server_errors_setup,
+       outcome_checks=(server_errors_check,),
+       terminal_normalizations=(PROGRESS_NORMALIZATION,)),
 )

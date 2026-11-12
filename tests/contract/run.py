@@ -45,10 +45,8 @@ def compare_result(case, result, fixture_dir, update_fixtures=False,
     actual = {"status.txt": (str(result.exit_code) + "\n").encode()}
     if case.use_pty:
         terminal = result.terminal
-        for prefix, width, replacement in case.terminal_normalizations:
-            pattern = (re.escape(prefix) + rb"[A-Za-z0-9]{"
-                       + str(width).encode() + rb"}")
-            terminal = re.sub(pattern, prefix + replacement, terminal)
+        for pattern, replacement in case.terminal_normalizations:
+            terminal = re.sub(pattern, replacement, terminal)
         actual["terminal.txt"] = terminal
     else:
         actual.update({"stdout.txt": result.stdout, "stderr.txt": result.stderr})

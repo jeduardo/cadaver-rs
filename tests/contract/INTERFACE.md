@@ -1,7 +1,7 @@
-# CLI interface inventory (Task 6, partial)
+# CLI interface inventory (Task 6)
 
-Entries map to cases in `tests/contract/cases.py`. Task 6 coverage remains
-incomplete; see the local Task 6 report.
+Entries map to cases in `tests/contract/cases.py`. The local Task 6 report
+tracks validation and review status.
 
 ## Startup
 
@@ -31,7 +31,10 @@ incomplete; see the local Task 6 report.
 | `get`, `resumeget`, `put`, `mget`, `mput` | `get-put-transfer` (downloaded and uploaded bytes asserted) |
 | `cat`, `head`, `less`, `more` | `content-commands` |
 | `edit` | `content-commands` (edited server bytes asserted) |
-| Missing transfer sources | `transfer-missing` |
+| Missing local upload sources | `transfer-missing` |
+| Failed local download destinations | `transfer-missing` |
+| Remote GET 404 | `transfer-missing`, `server-errors` |
+| WebDAV 405 and 409 errors | `server-errors` |
 
 ## Runtime options and profiles
 
@@ -43,5 +46,9 @@ incomplete; see the local Task 6 report.
 
 `readline-prompt`, `eof`, and `input-echo` run with both build profiles.
 
-Not yet covered: complete local-file error checks and representative server
-error outcomes. Task 6 completion is not claimed.
+Transfer progress frames are removed before fixture comparison because the C
+client emits them at timing-dependent intervals. Other terminal output and
+local and remote bytes remain checked.
+
+The `transfer-missing` and `server-errors` cases assert local-file and remote
+resource outcomes in addition to their terminal fixtures.

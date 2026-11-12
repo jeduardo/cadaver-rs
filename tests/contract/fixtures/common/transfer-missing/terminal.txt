@@ -1,0 +1,23 @@
+open http://127.0.0.1:18080/
+get absent.txt
+get collection/readme.txt missing-parent/destination.txt
+resumeget collection/readme.txt resume-missing.txt
+put absent-local.txt
+mput absent-multi.txt
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> get absent.txt
+[?2004lDownloading `absent.txt' to `absent.txt':
+ failed:
+404 Not Found
+[?2004hdav:/> get collection/readme.txt missing-parent/destination.txt
+[?2004lDownloading `collection/readme.txt' to `missing-parent/destination.txt': failed:
+No such file or directory
+[?2004hdav:/> resumeget collection/readme.txt resume-missing.txt
+[?2004lCannot resume download to `resume-missing.txt': No such file or directory
+[?2004hdav:/> put absent-local.txt
+[?2004lUploading absent-local.txt to `/absent-local.txt': Could not open file: No such file or directory
+[?2004hdav:/> mput absent-multi.txt
+[?2004lUploading absent-multi.txt to `/absent-multi.txt': Could not open file: No such file or directory
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.
