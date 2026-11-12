@@ -2,6 +2,7 @@
 """Execute black-box CLI contract cases against a supplied binary."""
 import argparse
 import os
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -43,7 +44,12 @@ def compare_result(case, result, fixture_dir, update_fixtures=False,
                              (case.id, case.expected_status, result.exit_code))
     actual = {"status.txt": (str(result.exit_code) + "\n").encode()}
     if case.use_pty:
-        actual["terminal.txt"] = result.terminal
+        terminal = result.terminal
+        for prefix, width, replacement in case.terminal_normalizations:
+            pattern = (re.escape(prefix) + rb"[A-Za-z0-9]{"
+                       + str(width).encode() + rb"}")
+            terminal = re.sub(pattern, prefix + replacement, terminal)
+        actual["terminal.txt"] = terminal
     else:
         actual.update({"stdout.txt": result.stdout, "stderr.txt": result.stderr})
     fixture_dir = Path(fixture_dir)

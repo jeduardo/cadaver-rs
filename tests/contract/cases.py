@@ -21,13 +21,14 @@ class Case:
     environment: Mapping[str, str | None] = field(default_factory=dict)
     setup: Setup | None = None
     wait_for: bytes | None = None
+    terminal_normalizations: tuple[tuple[bytes, int, bytes], ...] = ()
 
 
 ROOT = Path(__file__).with_name("fixtures")
 
 
 def c(id, args=(), commands=None, pty=True, status=0, environment=None,
-      setup=None, wait_for=None, outcome_checks=()):
+      setup=None, wait_for=None, outcome_checks=(), terminal_normalizations=()):
     return Case(
         id=id,
         arguments=tuple(args),
@@ -40,6 +41,7 @@ def c(id, args=(), commands=None, pty=True, status=0, environment=None,
         environment=environment or {},
         setup=setup,
         wait_for=wait_for,
+        terminal_normalizations=terminal_normalizations,
     )
 
 
@@ -123,6 +125,12 @@ def transfer_setup(home, work, server):
                           server.FIXED_TIME, {}, None, (), ())
     with server._lock:
         server._resources[state.path] = state
+
+
+def content_edit_check(server, _work):
+    state = server.snapshot().get("/collection/readme.txt")
+    if state is None or state.content != b"Hello, WebDAV!\nedited\n":
+        raise AssertionError("edited remote content differs")
 
 
 def transfer_outcome_check(server, work):
@@ -220,6 +228,20 @@ CASES = (
         "mput 'upload space-☃.txt' 'second upload.txt'\nquit\n"
     ), setup=transfer_setup,
        outcome_checks=(transfer_outcome_check,)),
+    c("content-commands", commands=(
+        "open http://127.0.0.1:18080/\ncd collection\n"
+        "cat readme.txt\nhead readme.txt\n"
+        "set pager /work/tests/contract/helpers/fake-pager.py\n"
+        "less readme.txt\nmore readme.txt\n"
+        "set editor /work/tests/contract/helpers/fake-editor.py\n"
+        "edit readme.txt\nquit\n"
+    ), setup=resource_setup,
+       environment={"PAGER": "/work/tests/contract/helpers/fake-pager.py",
+                    "EDITOR": "/work/tests/contract/helpers/fake-editor.py"},
+       outcome_checks=(content_edit_check,),
+       terminal_normalizations=((
+           b"/tmp/cadaver-edit-", 6, b"XXXXXX"
+       ),)),
     c("transfer-missing", commands=(
         "open http://127.0.0.1:18080/\nget absent.txt\nput absent-local.txt\nquit\n"
     )),

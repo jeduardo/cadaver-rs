@@ -30,6 +30,25 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             compare_result(self.case, RunResult(1, b"hello\n", b"", b"", False), self.common)
 
+    def test_terminal_normalization_precedes_fixture_comparison(self):
+        from cases import Case
+        fixture = self.root / "terminal-case"
+        fixture.mkdir()
+        (fixture / "status.txt").write_bytes(b"0\n")
+        (fixture / "terminal.txt").write_bytes(
+            b"path /tmp/cadaver-edit-XXXXXX.txt\n"
+        )
+        case = Case(
+            "terminal", (), b"", True, 2, 0, fixture,
+            terminal_normalizations=((
+                b"/tmp/cadaver-edit-", 6, b"XXXXXX"
+            ),),
+        )
+        result = RunResult(
+            0, b"", b"", b"path /tmp/cadaver-edit-a1b2c3.txt\n", False
+        )
+        compare_result(case, result, fixture)
+
     def test_profile_override_then_common_fallback(self):
         profile = self.root / "readline" / "sample"
         profile.mkdir(parents=True)

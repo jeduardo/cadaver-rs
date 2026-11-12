@@ -33,6 +33,8 @@ class WebDAVServer:
             protocol_version = "HTTP/1.1"
             def log_message(self, *_args):
                 pass
+            def date_time_string(self, timestamp=None):
+                return owner.FIXED_TIME
             def do_OPTIONS(self):
                 self._respond(200, b"", {
                     "Allow": (
