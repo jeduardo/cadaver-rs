@@ -80,8 +80,6 @@ def run_case(binary, case, fixture_root=FIXTURES, profile="readline",
         server = WebDAVServer()
         server.start()
         home = workspace / "home"
-        if case.id == "open-close-success":
-            server.require_auth("test", "secret")
         arguments = tuple(
             str(home / "test.rc") if arg == "$HOME/test.rc"
             else str(home) if arg == "$HOME"

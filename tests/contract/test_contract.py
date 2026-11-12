@@ -139,6 +139,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual((home / "test.rc").read_text(), "set tolerant\n")
         self.assertIn("set\n", rc.input_bytes.decode())
         self.assertEqual(cases["unreadable-rc"].arguments[1], "$HOME")
+        self.assertIsNone(cases["missing-home"].environment["HOME"])
         eof = cases["eof"]
         self.assertTrue(eof.use_pty)
         self.assertEqual(eof.input_bytes, b"\x04")
@@ -153,6 +154,12 @@ class ContractTests(unittest.TestCase):
         case = next(case for case in CASES if case.id == "open-close-success")
         self.assertIn(b"\npwd\n", case.input_bytes)
         self.assertIsNotNone(case.setup)
+        self.assertTrue(case.outcome_checks)
+
+    def test_invalid_options_case_shows_searchdepth_fallback(self):
+        from cases import CASES
+        case = next(case for case in CASES if case.id == "invalid-options")
+        self.assertIn("set", case.input_bytes.decode().splitlines())
 
     def test_set_options_uses_valid_boolean_syntax(self):
         from cases import CASES
