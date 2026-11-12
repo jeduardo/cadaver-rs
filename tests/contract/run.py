@@ -93,7 +93,8 @@ def run_case(binary, case, fixture_root=FIXTURES, profile="readline",
             **dict(case.environment),
         }
         setup = (
-            (lambda home, _work: case.setup(home, server))
+            (lambda home, work: case.setup(home, server, work)
+             if case.id == "get-put-transfer" else case.setup(home, server))
             if case.setup else None
         )
         result = run_program(

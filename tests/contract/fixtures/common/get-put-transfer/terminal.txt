@@ -1,0 +1,23 @@
+open http://127.0.0.1:18080/
+cd collection
+get readme.txt 'readme copy.txt'
+put 'upload space-☃.txt'
+mget readme.txt
+mput 'upload space-☃.txt'
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> get readme.txt 'readme copy.txt'
+[?2004lDownloading `readme.txt' to `readme copy.txt':
+Progress: [                              ]   0.0% of 15 bytesProgress: [=============================>] 100.0% of 15 bytes succeeded.
+[?2004hdav:/collection/> put 'upload space-☃.txt'
+[?2004lUploading upload space-☃.txt to `/collection/upload%20space-%e2%98%83.txt':
+Progress: [=============================>] 100.0% of 14 bytes succeeded.
+[?2004hdav:/collection/> mget readme.txt
+[?2004lDownloading `readme.txt' to `readme.txt':
+Progress: [=============================>] 100.0% of 15 bytes succeeded.
+[?2004hdav:/collection/> mput 'upload space-☃.txt'
+[?2004lUploading upload space-☃.txt to `/collection/upload%20space-%e2%98%83.txt':
+Progress: [=============================>] 100.0% of 14 bytes succeeded.
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.
