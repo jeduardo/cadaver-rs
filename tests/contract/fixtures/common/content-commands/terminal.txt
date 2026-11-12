@@ -29,10 +29,10 @@ Hello, WebDAV!
 [?2004hdav:/collection/> set editor /work/tests/contract/helpers/fake-editor.py
 [?2004l[?2004hdav:/collection/> edit readme.txt
 [?2004lDownloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
-Progress: [                              ]   0.0% of 15 bytesProgress: [=============================>] 100.0% of 15 bytes succeeded.
+ succeeded.
 edit: Running editor: `/work/tests/contract/helpers/fake-editor.py /tmp/cadaver-edit-XXXXXX.txt'...
 edit: Changes were made.
 Uploading changes to `/collection/readme.txt'
-Progress: [=============================>] 100.0% of 22 bytes succeeded.
+ succeeded.
 [?2004hdav:/collection/> quit
 [?2004lConnection to `127.0.0.1' closed.

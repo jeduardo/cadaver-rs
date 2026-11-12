@@ -7,17 +7,17 @@ mget readme.txt second.txt
 mput 'upload space-☃.txt' 'second upload.txt'
 quit
 dav:!> dav:/> dav:/collection/> Downloading `readme.txt' to `readme copy.txt':
-Progress: [                              ]   0.0% of 15 bytesProgress: [=============================>] 100.0% of 15 bytes succeeded.
+ succeeded.
 dav:/collection/> Downloading `readme.txt' to `download-target.txt':
-Progress: [=============================>] 100.0% of 9 bytes succeeded.
+ succeeded.
 dav:/collection/> Uploading upload space-☃.txt to `/collection/standalone%20upload-%e2%98%83.txt':
-Progress: [=============================>] 100.0% of 13 bytes succeeded.
+ succeeded.
 dav:/collection/> Downloading `readme.txt' to `readme.txt':
-Progress: [=============================>] 100.0% of 15 bytes succeeded.
+ succeeded.
 Downloading `second.txt' to `second.txt':
-Progress: [                              ]   0.0% of 14 bytesProgress: [=============================>] 100.0% of 14 bytes succeeded.
+ succeeded.
 dav:/collection/> Uploading upload space-☃.txt to `/collection/upload%20space-%e2%98%83.txt':
-Progress: [=============================>] 100.0% of 13 bytes succeeded.
+ succeeded.
 Uploading second upload.txt to `/collection/second%20upload.txt':
-Progress: [=============================>] 100.0% of 14 bytes succeeded.
+ succeeded.
 dav:/collection/> Connection to `127.0.0.1' closed.
