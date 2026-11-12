@@ -40,6 +40,7 @@ class WebDAVServerTests(unittest.TestCase):
         status, _, headers = self.request("OPTIONS", "/")
         self.assertEqual(status, 200)
         self.assertIn("PUT", headers["Allow"])
+        self.assertIn("1", headers["DAV"])
         status, body, headers = self.request("HEAD", "/collection/readme.txt")
         self.assertEqual(status, 200)
         self.assertEqual(body, b"")
@@ -95,6 +96,7 @@ class WebDAVServerTests(unittest.TestCase):
     def test_propfind_mkcol_delete_move_and_copy(self):
         status, body, _ = self.request("PROPFIND", "/", headers={"Depth": "1"})
         self.assertEqual(status, 207)
+        self.assertIn(b"<D:collection/>", body)
         ET.fromstring(body)
         self.assertEqual(self.request("MKCOL", "/new/")[0], 201)
         self.assertEqual(self.request("MOVE", "/collection/readme.txt", headers={"Destination": "http://127.0.0.1:18080/collection/moved.txt"})[0], 201)

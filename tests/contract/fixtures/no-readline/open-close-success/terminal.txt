@@ -1,7 +1,7 @@
 open http://127.0.0.1:18080/
+pwd
 close
 quit
-dav:!> Error: Location does not advertise WebDAV class 1 support.
-dav:!> The `close' command can only be used when connected to the server.
-Try running `open' first (see `help open' for more details).
+dav:!> dav:/> Current collection is `http://127.0.0.1:18080/'.
+dav:/> Connection to `127.0.0.1' closed.
 dav:!> 

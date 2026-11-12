@@ -1,10 +1,10 @@
-set tolerant on
-set overwrite off
-set expect100 off
-set utf8 off
-set quiet on
-set searchall on
-set keepalive off
+set tolerant
+unset overwrite
+set expect100
+unset utf8
+set quiet
+set searchall
+unset keepalive
 set lockowner owner
 set lockstore locks
 set editor vi
@@ -14,7 +14,7 @@ set namespace urn:test
 set pager cat
 set proxy 127.0.0.1
 set proxy-port 1234
-set systemproxy off
+unset systemproxy
 set searchorder abc
 set searchdorder xyz
 set debug http
@@ -27,21 +27,14 @@ describe tolerant
 describe unknown
 echo hello world
 quit
-[?2004hdav:!> set tolerant on
-[?2004ltolerant is a boolean option.
-[?2004hdav:!> set overwrite off
-[?2004loverwrite is a boolean option.
-[?2004hdav:!> set expect100 off
-[?2004lexpect100 is a boolean option.
-[?2004hdav:!> set utf8 off
-[?2004lutf8 is a boolean option.
-[?2004hdav:!> set quiet on
-[?2004lquiet is a boolean option.
-[?2004hdav:!> set searchall on
-[?2004lsearchall is a boolean option.
-[?2004hdav:!> set keepalive off
-[?2004lkeepalive is a boolean option.
-[?2004hdav:!> set lockowner owner
+[?2004hdav:!> set tolerant
+[?2004l[?2004hdav:!> unset overwrite
+[?2004l[?2004hdav:!> set expect100
+[?2004l[?2004hdav:!> unset utf8
+[?2004l[?2004hdav:!> set quiet
+[?2004l[?2004hdav:!> set searchall
+[?2004l[?2004hdav:!> unset keepalive
+[?2004l[?2004hdav:!> set lockowner owner
 [?2004l[?2004hdav:!> set lockstore locks
 [?2004l[?2004hdav:!> set editor vi
 [?2004l[?2004hdav:!> set client-cert cert
@@ -50,9 +43,8 @@ quit
 [?2004l[?2004hdav:!> set pager cat
 [?2004l[?2004hdav:!> set proxy 127.0.0.1
 [?2004l[?2004hdav:!> set proxy-port 1234
-[?2004l[?2004hdav:!> set systemproxy off
-[?2004lsystemproxy is a boolean option.
-[?2004hdav:!> set searchorder abc
+[?2004l[?2004hdav:!> unset systemproxy
+[?2004l[?2004hdav:!> set searchorder abc
 [?2004l[?2004hdav:!> set searchdorder xyz
 [?2004l[?2004hdav:!> set debug http
 [?2004l[?2004hdav:!> set lockscope exclusive
@@ -60,13 +52,13 @@ quit
 [?2004l[?2004hdav:!> set searchdepth 1
 [?2004l[?2004hdav:!> set
 [?2004lOptions:
-        tolerant: off
-       overwrite: on
-       expect100: off
-            utf8: on
+        tolerant: on
+       overwrite: off
+       expect100: on
+            utf8: off
            quiet: on
        searchall: on
-       keepalive: on
+       keepalive: off
        lockowner: owner
        lockstore: locks
           editor: vi

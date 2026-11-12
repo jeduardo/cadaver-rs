@@ -33,7 +33,14 @@ class WebDAVServer:
             protocol_version = "HTTP/1.1"
             def log_message(self, *_args):
                 pass
-            def do_OPTIONS(self): self._respond(200, b"", {"Allow": "OPTIONS, GET, HEAD, PUT, DELETE, MKCOL, PROPFIND, MOVE, COPY"})
+            def do_OPTIONS(self):
+                self._respond(200, b"", {
+                    "Allow": (
+                        "OPTIONS, GET, HEAD, PUT, DELETE, MKCOL, "
+                        "PROPFIND, MOVE, COPY"
+                    ),
+                    "DAV": "1",
+                })
             def do_HEAD(self): self._serve_read(head=True)
             def do_GET(self): self._serve_read()
             def do_PUT(self):
@@ -72,8 +79,25 @@ class WebDAVServer:
                     if not owner._authorized(self): return
                     found = path in owner._resources or path.rstrip("/") + "/" in owner._resources
                     if not found: return self._respond(404, b"Not Found")
-                    names = [p for p in owner._resources if p == path or (self.headers.get("Depth", "0") != "0" and p.startswith(path.rstrip("/") + "/"))]
-                    xml = "<?xml version='1.0'?><D:multistatus xmlns:D='DAV:'>" + "".join("<D:response><D:href>" + p + "</D:href><D:propstat><D:prop><D:resourcetype/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>" for p in names) + "</D:multistatus>"
+                    names = [
+                        resource_path for resource_path in owner._resources
+                        if resource_path == path or (
+                            self.headers.get("Depth", "0") != "0"
+                            and resource_path.startswith(path.rstrip("/") + "/")
+                        )
+                    ]
+                    xml = "<?xml version='1.0'?><D:multistatus xmlns:D='DAV:'>"
+                    for name in names:
+                        collection = owner._resources[name].is_collection
+                        resource_type = "<D:collection/>" if collection else ""
+                        xml += (
+                            "<D:response><D:href>" + name + "</D:href>"
+                            "<D:propstat><D:prop><D:resourcetype>" +
+                            resource_type + "</D:resourcetype></D:prop>"
+                            "<D:status>HTTP/1.1 200 OK</D:status>"
+                            "</D:propstat></D:response>"
+                        )
+                    xml += "</D:multistatus>"
                 self._respond(207, xml.encode(), {"Content-Type": "application/xml; charset=utf-8"})
             def do_MOVE(self): self._transfer(move=True)
             def do_COPY(self): self._transfer(move=False)

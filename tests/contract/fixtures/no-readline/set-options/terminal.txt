@@ -1,10 +1,10 @@
-set tolerant on
-set overwrite off
-set expect100 off
-set utf8 off
-set quiet on
-set searchall on
-set keepalive off
+set tolerant
+unset overwrite
+set expect100
+unset utf8
+set quiet
+set searchall
+unset keepalive
 set lockowner owner
 set lockstore locks
 set editor vi
@@ -14,7 +14,7 @@ set namespace urn:test
 set pager cat
 set proxy 127.0.0.1
 set proxy-port 1234
-set systemproxy off
+unset systemproxy
 set searchorder abc
 set searchdorder xyz
 set debug http
@@ -27,22 +27,14 @@ describe tolerant
 describe unknown
 echo hello world
 quit
-dav:!> tolerant is a boolean option.
-dav:!> overwrite is a boolean option.
-dav:!> expect100 is a boolean option.
-dav:!> utf8 is a boolean option.
-dav:!> quiet is a boolean option.
-dav:!> searchall is a boolean option.
-dav:!> keepalive is a boolean option.
-dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> systemproxy is a boolean option.
-dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> Options:
-        tolerant: off
-       overwrite: on
-       expect100: off
-            utf8: on
+dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> dav:!> Options:
+        tolerant: on
+       overwrite: off
+       expect100: on
+            utf8: off
            quiet: on
        searchall: on
-       keepalive: on
+       keepalive: off
        lockowner: owner
        lockstore: locks
           editor: vi

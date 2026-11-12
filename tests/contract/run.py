@@ -27,12 +27,15 @@ def update_fixture_for_profile(root, profile, case_id, actual):
         if existing != actual:
             destination = Path(root) / profile / case_id
     destination.mkdir(parents=True, exist_ok=True)
+    if destination == common:
+        shutil.rmtree(Path(root) / profile / case_id, ignore_errors=True)
     for name, value in actual.items():
         (destination / name).write_bytes(value)
     return destination
 
 
-def compare_result(case, result, fixture_dir, update_fixtures=False, fixture_root=None, profile="readline"):
+def compare_result(case, result, fixture_dir, update_fixtures=False,
+                   fixture_root=None, profile="readline"):
     if result.timed_out:
         raise AssertionError("case %s failed: process timed out" % case.id)
     if result.exit_code != case.expected_status:
@@ -65,7 +68,8 @@ def compare_result(case, result, fixture_dir, update_fixtures=False, fixture_roo
         raise AssertionError("case %s failed: %s" % (case.id, "; ".join(errors)))
 
 
-def run_case(binary, case, fixture_root=FIXTURES, profile="readline", update_fixtures=False):
+def run_case(binary, case, fixture_root=FIXTURES, profile="readline",
+             update_fixtures=False):
     workspace = WORKSPACE
     workspace.mkdir(parents=True, exist_ok=False)
     created_workspace = True
@@ -78,11 +82,27 @@ def run_case(binary, case, fixture_root=FIXTURES, profile="readline", update_fix
         home = workspace / "home"
         if case.id == "open-close-success":
             server.require_auth("test", "secret")
-        arguments = tuple(str(home / "test.rc") if arg == "$HOME/test.rc" else arg for arg in case.arguments)
-        result = run_program(Path(binary), arguments, case.input_bytes, workspace,
-                             {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "TERM": "xterm", **dict(case.environment or {})},
-                             case.use_pty, case.timeout_seconds,
-                             setup=(lambda home, _work: case.setup(home, server)) if case.setup else None)
+        arguments = tuple(
+            str(home / "test.rc") if arg == "$HOME/test.rc"
+            else str(home) if arg == "$HOME"
+            else arg
+            for arg in case.arguments
+        )
+        environment = {
+            "LC_ALL": "C.UTF-8",
+            "LANG": "C.UTF-8",
+            "TERM": "xterm",
+            **dict(case.environment),
+        }
+        setup = (
+            (lambda home, _work: case.setup(home, server))
+            if case.setup else None
+        )
+        result = run_program(
+            Path(binary), arguments, case.input_bytes, workspace, environment,
+            case.use_pty, case.timeout_seconds, setup=setup,
+            wait_for=case.wait_for,
+        )
         compare_result(case, result, fixture, update_fixtures, fixture_root, profile)
         for check in case.outcome_checks:
             check(server, workspace / "work")

@@ -129,6 +129,57 @@ class ContractTests(unittest.TestCase):
             "status.txt": b"0\n", "stdout.txt": b"readline\n", "stderr.txt": b""})
         self.assertFalse((profile_root / "readline" / "sample").exists())
 
+    def test_case_rcfile_and_eof_setup_are_effective(self):
+        from cases import CASES
+        cases = {case.id: case for case in CASES}
+        rc = cases["rcfile-controlled"]
+        home = self.root / "home"
+        home.mkdir()
+        rc.setup(home, None)
+        self.assertEqual((home / "test.rc").read_text(), "set tolerant\n")
+        self.assertIn("set\n", rc.input_bytes.decode())
+        self.assertEqual(cases["unreadable-rc"].arguments[1], "$HOME")
+        eof = cases["eof"]
+        self.assertTrue(eof.use_pty)
+        self.assertEqual(eof.input_bytes, b"\x04")
+
+    def test_local_commands_stay_in_the_controlled_work_directory(self):
+        from cases import CASES
+        case = next(case for case in CASES if case.id == "local-commands")
+        self.assertEqual(case.input_bytes, b"lpwd\nlcd .\nlpwd\nlls .\nquit\n")
+
+    def test_successful_open_case_checks_connected_session(self):
+        from cases import CASES
+        case = next(case for case in CASES if case.id == "open-close-success")
+        self.assertIn(b"\npwd\n", case.input_bytes)
+        self.assertIsNotNone(case.setup)
+
+    def test_set_options_uses_valid_boolean_syntax(self):
+        from cases import CASES
+        case = next(case for case in CASES if case.id == "set-options")
+        commands = case.input_bytes.decode().splitlines()
+        for command in (
+                "set tolerant", "unset overwrite", "set expect100", "unset utf8",
+                "set quiet", "set searchall", "unset keepalive", "unset systemproxy"):
+            self.assertIn(command, commands)
+        self.assertNotIn("set tolerant on", commands)
+        self.assertNotIn("set overwrite off", commands)
+
+    def test_profile_update_matching_common_removes_stale_override(self):
+        from run import update_fixture_for_profile
+        profile_root = self.root / "fixtures"
+        common = profile_root / "common" / "sample"
+        common.mkdir(parents=True)
+        override = profile_root / "readline" / "sample"
+        override.mkdir(parents=True)
+        (override / "stdout.txt").write_bytes(b"stale")
+        actual = {"status.txt": b"0\n", "stdout.txt": b"common\n", "stderr.txt": b""}
+        (common / "status.txt").write_bytes(actual["status.txt"])
+        (common / "stdout.txt").write_bytes(actual["stdout.txt"])
+        (common / "stderr.txt").write_bytes(actual["stderr.txt"])
+        update_fixture_for_profile(profile_root, "readline", "sample", actual)
+        self.assertFalse(override.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
