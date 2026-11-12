@@ -129,8 +129,9 @@ class ContractTests(unittest.TestCase):
             "status.txt": b"0\n", "stdout.txt": b"readline\n", "stderr.txt": b""})
         self.assertFalse((profile_root / "readline" / "sample").exists())
 
-    def test_setup_receives_work_before_process_runs(self):
+    def test_setup_receives_home_work_and_server_before_process_runs(self):
         from cases import Case
+        import run as runner
         observed = []
         fixture = self.root / "common" / "setup-work"
         fixture.mkdir()
@@ -140,14 +141,30 @@ class ContractTests(unittest.TestCase):
 
         def setup(home, work, server):
             (work / "created-before-process").write_text("ready")
-            observed.append((home, server))
+            observed.append((home, work, server))
 
         case = Case("setup-work", (), b"", False, 2, 0, fixture, setup=setup)
         binary = self.root / "child"
         binary.write_text("#!/bin/sh\ntest -f created-before-process\n")
         binary.chmod(0o755)
         run_case(binary, case, self.root, "no-readline")
-        self.assertTrue(observed)
+        self.assertEqual(len(observed), 1)
+        home, work, server = observed[0]
+        self.assertEqual(home, runner.WORKSPACE / "home")
+        self.assertEqual(work, runner.WORKSPACE / "work")
+        self.assertIsInstance(server, WebDAVServer)
+
+    def test_outcome_callback_runs_when_updating_fixtures(self):
+        called = []
+        case = Case("sample", (), b"", False, 2, 0, self.common,
+                    outcome_checks=(lambda server, work: called.append(
+                        (server, work)),))
+        binary = self.root / "child"
+        binary.write_text("#!/bin/sh\nprintf 'hello\\n'\n")
+        binary.chmod(0o755)
+        run_case(binary, case, self.root, "no-readline", update_fixtures=True)
+        self.assertEqual(len(called), 1)
+        self.assertIsInstance(called[0][0], WebDAVServer)
 
     def test_case_rcfile_and_eof_setup_are_effective(self):
         from cases import CASES
