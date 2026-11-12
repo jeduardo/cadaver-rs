@@ -123,6 +123,23 @@ class WebDAVServerTests(unittest.TestCase):
         self.assertEqual(self.request("DELETE", "/collection/copy.txt")[0], 204)
         self.assertNotIn("/collection/copy.txt", self.server.snapshot())
 
+    def test_copy_and_move_preserve_bytes_and_update_resources(self):
+        self.assertEqual(self.request(
+            "COPY", "/collection/readme.txt",
+            headers={"Destination": "http://127.0.0.1:18080/copied.txt"},
+        )[0], 201)
+        self.assertEqual(
+            self.server.snapshot()["/copied.txt"].content,
+            b"Hello, WebDAV!\n",
+        )
+        self.assertEqual(self.request(
+            "MOVE", "/copied.txt",
+            headers={"Destination": "http://127.0.0.1:18080/moved.txt"},
+        )[0], 201)
+        state = self.server.snapshot()
+        self.assertNotIn("/copied.txt", state)
+        self.assertEqual(state["/moved.txt"].content, b"Hello, WebDAV!\n")
+
     def test_failures_do_not_change_state_and_auth_is_supported(self):
         before = self.server.snapshot()
         self.assertEqual(self.request("GET", "/missing")[0], 404)
