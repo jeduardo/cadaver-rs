@@ -28,7 +28,7 @@ incomplete; see the local Task 6 report.
 | Unknown command; argument errors | `unknown-command`, `argument-errors` |
 | `ls`, `cd`, `pwd`, `mkdir`, `rmcol`, `cp`, `mv`, `rename`, `rm` | `resource-commands` |
 | Missing remote listing | `resource-missing` |
-| `get`, `put`, `mget`, `mput` | `get-put-transfer` (downloaded and uploaded bytes asserted) |
+| `get`, `resumeget`, `put`, `mget`, `mput` | `get-put-transfer` (downloaded and uploaded bytes asserted) |
 | Missing transfer sources | `transfer-missing` |
 
 ## Runtime options and profiles

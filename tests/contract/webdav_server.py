@@ -138,7 +138,31 @@ class WebDAVServer:
                     resource = owner._resources.get(path)
                     if not resource or resource.is_collection: return self._respond(404, b"Not Found")
                     content = resource.content
-                self._respond(200, b"" if head else content, {"Content-Length": str(len(content)), "Last-Modified": owner.FIXED_TIME})
+                status = 200
+                headers = {
+                    "Content-Length": str(len(content)),
+                    "Last-Modified": owner.FIXED_TIME,
+                    "Accept-Ranges": "bytes",
+                }
+                range_header = self.headers.get("Range")
+                if (range_header and range_header.startswith("bytes=")
+                        and "," not in range_header):
+                    first, separator, last = range_header[6:].partition("-")
+                    if (separator and first.isdigit()
+                            and (not last or last.isdigit())):
+                        start = int(first)
+                        end = (min(int(last), len(content) - 1)
+                               if last else len(content) - 1)
+                        if start < len(content) and end >= start:
+                            content = content[start:end + 1]
+                            status = 206
+                            headers["Content-Range"] = (
+                                "bytes %d-%d/%d" % (
+                                    start, end, len(resource.content)
+                                )
+                            )
+                            headers["Content-Length"] = str(len(content))
+                self._respond(status, b"" if head else content, headers)
             def _path(self):
                 return unquote(urlsplit(self.path).path)
             def _respond(self, status, body, headers=None):

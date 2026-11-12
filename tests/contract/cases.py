@@ -118,7 +118,7 @@ def transfer_setup(home, work, server):
     from webdav_server import ResourceState
     (work / "upload space-☃.txt").write_bytes("uploaded ☃\n".encode())
     (work / "second upload.txt").write_bytes(b"second upload\n")
-    (work / "download-target.txt").write_bytes(b"prefix")
+    (work / "download-target.txt").write_bytes(b"Hello,")
     state = ResourceState("/collection/second.txt", False, b"second remote\n",
                           server.FIXED_TIME, {}, None, (), ())
     with server._lock:
@@ -128,6 +128,7 @@ def transfer_setup(home, work, server):
 def transfer_outcome_check(server, work):
     for name, expected in (("readme copy.txt", b"Hello, WebDAV!\n"),
                            ("readme.txt", b"Hello, WebDAV!\n"),
+                           ("download-target.txt", b"Hello, WebDAV!\n"),
                            ("second.txt", b"second remote\n")):
         if (work / name).read_bytes() != expected:
             raise AssertionError("downloaded bytes differ for " + name)
@@ -213,6 +214,7 @@ CASES = (
     ), outcome_checks=(missing_resource_check,)),
     c("get-put-transfer", commands=(
         "open http://127.0.0.1:18080/\ncd collection\nget readme.txt 'readme copy.txt'\n"
+        "resumeget readme.txt download-target.txt\n"
         "put 'upload space-☃.txt' 'standalone upload-☃.txt'\n"
         "mget readme.txt second.txt\n"
         "mput 'upload space-☃.txt' 'second upload.txt'\nquit\n"
