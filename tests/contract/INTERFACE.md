@@ -18,7 +18,8 @@ beyond basic open and close remains pending.
 
 `rcfile-controlled` loads `set tolerant` from a test rc file. The captured
 option list confirms `tolerant: on`. `unreadable-rc` passes the existing HOME
-directory as the rc file path.
+directory as the rc path. The C client exits 0 and prints no rc read error for
+that path.
 
 ## Commands and aliases
 
