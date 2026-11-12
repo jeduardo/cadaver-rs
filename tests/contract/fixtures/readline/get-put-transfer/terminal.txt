@@ -1,6 +1,7 @@
 open http://127.0.0.1:18080/
 cd collection
 get readme.txt 'readme copy.txt'
+resumeget readme.txt download-target.txt
 put 'upload space-☃.txt' 'standalone upload-☃.txt'
 mget readme.txt second.txt
 mput 'upload space-☃.txt' 'second upload.txt'
@@ -10,6 +11,9 @@ quit
 [?2004l[?2004hdav:/collection/> get readme.txt 'readme copy.txt'
 [?2004lDownloading `readme.txt' to `readme copy.txt':
 Progress: [                              ]   0.0% of 15 bytesProgress: [=============================>] 100.0% of 15 bytes succeeded.
+[?2004hdav:/collection/> resumeget readme.txt download-target.txt
+[?2004lDownloading `readme.txt' to `download-target.txt':
+Progress: [=============================>] 100.0% of 9 bytes succeeded.
 [?2004hdav:/collection/> put 'upload space-☃.txt' 'standalone upload-☃.txt'
 [?2004lUploading upload space-☃.txt to `/collection/standalone%20upload-%e2%98%83.txt':
 Progress: [=============================>] 100.0% of 13 bytes succeeded.
@@ -17,10 +21,10 @@ quit
 [?2004lDownloading `readme.txt' to `readme.txt':
 Progress: [=============================>] 100.0% of 15 bytes succeeded.
 Downloading `second.txt' to `second.txt':
-Progress: [=============================>] 100.0% of 14 bytes succeeded.
+Progress: [                              ]   0.0% of 14 bytesProgress: [=============================>] 100.0% of 14 bytes succeeded.
 [?2004hdav:/collection/> mput 'upload space-☃.txt' 'second upload.txt'
 [?2004lUploading upload space-☃.txt to `/collection/upload%20space-%e2%98%83.txt':
-Progress: [                              ]   0.0% of 13 bytesProgress: [=============================>] 100.0% of 13 bytes succeeded.
+Progress: [=============================>] 100.0% of 13 bytes succeeded.
 Uploading second upload.txt to `/collection/second%20upload.txt':
 Progress: [=============================>] 100.0% of 14 bytes succeeded.
 [?2004hdav:/collection/> quit

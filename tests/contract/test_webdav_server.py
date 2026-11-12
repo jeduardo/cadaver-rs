@@ -36,6 +36,15 @@ class WebDAVServerTests(unittest.TestCase):
         self.assertEqual(state["/collection/readme.txt"].content, b"Hello, WebDAV!\n")
         self.assertEqual(len({resource.modified for resource in state.values()}), 1)
 
+    def test_get_byte_range_returns_fixed_partial_content(self):
+        status, body, headers = self.request(
+            "GET", "/collection/readme.txt", headers={"Range": "bytes=7-11"}
+        )
+        self.assertEqual(status, 206)
+        self.assertEqual(body, b"WebDA")
+        self.assertEqual(headers["Content-Range"], "bytes 7-11/15")
+        self.assertEqual(headers["Content-Length"], "5")
+
     def test_options_head_get_and_put(self):
         status, _, headers = self.request("OPTIONS", "/")
         self.assertEqual(status, 200)

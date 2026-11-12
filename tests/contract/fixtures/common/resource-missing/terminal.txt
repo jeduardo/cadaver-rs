@@ -1,0 +1,35 @@
+open http://127.0.0.1:18080/
+cd collection
+delete absent.txt
+copy absent.txt missing-copy.txt
+move absent.txt missing-move.txt
+rm absent.txt
+cp absent.txt missing-alias-copy.txt
+mv absent.txt missing-alias-move.txt
+ls missing
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> delete absent.txt
+[?2004lDeleting `/collection/absent.txt': failed:
+404 Not Found
+[?2004hdav:/collection/> copy absent.txt missing-copy.txt
+[?2004lCopying `/collection/absent.txt' to `/collection/missing-copy.txt': failed:
+404 Not Found
+[?2004hdav:/collection/> move absent.txt missing-move.txt
+[?2004lMoving `/collection/absent.txt' to `/collection/missing-move.txt': failed:
+404 Not Found
+[?2004hdav:/collection/> rm absent.txt
+[?2004lDeleting `/collection/absent.txt': failed:
+404 Not Found
+[?2004hdav:/collection/> cp absent.txt missing-alias-copy.txt
+[?2004lCopying `/collection/absent.txt' to `/collection/missing-alias-copy.txt': failed:
+404 Not Found
+[?2004hdav:/collection/> mv absent.txt missing-alias-move.txt
+[?2004lMoving `/collection/absent.txt' to `/collection/missing-alias-move.txt': failed:
+404 Not Found
+[?2004hdav:/collection/> ls missing
+[?2004lListing collection `/collection/missing/': failed:
+404 Not Found
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.
