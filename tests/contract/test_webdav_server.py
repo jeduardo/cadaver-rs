@@ -110,6 +110,51 @@ class WebDAVServerTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_propfind_slashless_collection_path_returns_collection(self):
+        self.assertEqual(self.request("MKCOL", "/collection/made/")[0], 201)
+        status, body, _ = self.request(
+            "PROPFIND", "/collection/made", headers={"Depth": "0"}
+        )
+        self.assertEqual(status, 207)
+        root = ET.fromstring(body)
+        self.assertEqual(
+            [element.text for element in root.findall(".//{DAV:}href")],
+            ["/collection/made/"],
+        )
+        self.assertIsNotNone(root.find(".//{DAV:}collection"))
+
+    def test_propfind_percent_encodes_href_paths(self):
+        with self.server._lock:
+            resource = self.server._resources.pop(
+                "/collection/readme.txt"
+            )
+            self.server._resources[
+                "/collection/name with space-☃.txt"
+            ] = replace(resource, path="/collection/name with space-☃.txt")
+        status, body, _ = self.request(
+            "PROPFIND", "/collection/", headers={"Depth": "1"}
+        )
+        self.assertEqual(status, 207)
+        root = ET.fromstring(body)
+        hrefs = [element.text for element in root.findall(".//{DAV:}href")]
+        self.assertIn(
+            "/collection/name%20with%20space-%E2%98%83.txt", hrefs
+        )
+
+    def test_propfind_reports_content_length_and_last_modified(self):
+        status, body, _ = self.request(
+            "PROPFIND", "/collection/readme.txt", headers={"Depth": "0"}
+        )
+        self.assertEqual(status, 207)
+        root = ET.fromstring(body)
+        ns = {"D": "DAV:"}
+        prop = root.find(".//D:prop", ns)
+        self.assertEqual(prop.findtext("D:getcontentlength", namespaces=ns), "15")
+        self.assertEqual(
+            prop.findtext("D:getlastmodified", namespaces=ns),
+            self.server.FIXED_TIME,
+        )
+
     def test_propfind_mkcol_delete_move_and_copy(self):
         status, body, _ = self.request("PROPFIND", "/", headers={"Depth": "1"})
         self.assertEqual(status, 207)

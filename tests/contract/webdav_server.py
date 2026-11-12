@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import base64
 import copy
 import threading
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 
 @dataclass(frozen=True)
@@ -80,23 +80,27 @@ class WebDAVServer:
                     self.rfile.read(body_length)
                 with owner._lock:
                     if not owner._authorized(self): return
-                    found = path in owner._resources or path.rstrip("/") + "/" in owner._resources
-                    if not found: return self._respond(404, b"Not Found")
+                    target = path.rstrip("/") + "/" if path.rstrip("/") + "/" in owner._resources else path
+                    if target not in owner._resources: return self._respond(404, b"Not Found")
                     names = [
                         resource_path for resource_path in owner._resources
-                        if resource_path == path or (
+                        if resource_path == target or (
                             self.headers.get("Depth", "0") != "0"
-                            and resource_path.startswith(path.rstrip("/") + "/")
+                            and resource_path.startswith(target.rstrip("/") + "/")
                         )
                     ]
                     xml = "<?xml version='1.0'?><D:multistatus xmlns:D='DAV:'>"
                     for name in names:
-                        collection = owner._resources[name].is_collection
+                        resource = owner._resources[name]
+                        collection = resource.is_collection
                         resource_type = "<D:collection/>" if collection else ""
                         xml += (
-                            "<D:response><D:href>" + name + "</D:href>"
+                            "<D:response><D:href>" + quote(name, safe="/") + "</D:href>"
                             "<D:propstat><D:prop><D:resourcetype>" +
-                            resource_type + "</D:resourcetype></D:prop>"
+                            resource_type + "</D:resourcetype>"
+                            "<D:getcontentlength>" + str(len(resource.content)) +
+                            "</D:getcontentlength><D:getlastmodified>" +
+                            resource.modified + "</D:getlastmodified></D:prop>"
                             "<D:status>HTTP/1.1 200 OK</D:status>"
                             "</D:propstat></D:response>"
                         )

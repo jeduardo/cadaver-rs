@@ -1,0 +1,39 @@
+open http://127.0.0.1:18080/
+ls
+cd collection
+pwd
+ls
+mkcol canonical-made
+rmcol canonical-made
+mkdir made
+copy readme.txt canonical-copy.txt
+move canonical-copy.txt canonical-moved.txt
+delete delete-target.txt
+cp readme.txt copied.txt
+mv copied.txt moved.txt
+rm moved.txt
+cp readme.txt preserved.txt
+rename readme.txt renamed.txt
+quit
+dav:!> dav:/> Listing collection `/': succeeded.
+Coll:   collection                             0  Jan  1  2019
+        delete-target.txt                     10  Jan  1  2019
+        name with space                       15  Jan  1  2019
+        readme.txt                            15  Jan  1  2019
+dav:/> dav:/collection/> Current collection is `http://127.0.0.1:18080/collection/'.
+dav:/collection/> Listing collection `/collection/': succeeded.
+        delete-target.txt                     10  Jan  1  2019
+        name with space                       15  Jan  1  2019
+        readme.txt                            15  Jan  1  2019
+dav:/collection/> Creating `canonical-made': succeeded.
+dav:/collection/> Deleting collection `/collection/canonical-made/': succeeded.
+dav:/collection/> Creating `made': succeeded.
+dav:/collection/> Copying `/collection/readme.txt' to `/collection/canonical-copy.txt': succeeded.
+dav:/collection/> Moving `/collection/canonical-copy.txt' to `/collection/canonical-moved.txt': succeeded.
+dav:/collection/> Deleting `/collection/delete-target.txt': succeeded.
+dav:/collection/> Copying `/collection/readme.txt' to `/collection/copied.txt': succeeded.
+dav:/collection/> Moving `/collection/copied.txt' to `/collection/moved.txt': succeeded.
+dav:/collection/> Deleting `/collection/moved.txt': succeeded.
+dav:/collection/> Copying `/collection/readme.txt' to `/collection/preserved.txt': succeeded.
+dav:/collection/> Renaming `/collection/readme.txt' to `/collection/renamed.txt': succeeded.
+dav:/collection/> Connection to `127.0.0.1' closed.
