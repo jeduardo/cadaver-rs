@@ -159,7 +159,15 @@ class ContractTests(unittest.TestCase):
     def test_invalid_options_case_shows_searchdepth_fallback(self):
         from cases import CASES
         case = next(case for case in CASES if case.id == "invalid-options")
-        self.assertIn("set", case.input_bytes.decode().splitlines())
+        commands = case.input_bytes.decode().splitlines()
+        self.assertIn("set searchdepth 1", commands)
+        valid_index = commands.index("set searchdepth 1")
+        first_listing = commands.index("set")
+        invalid_index = commands.index("set searchdepth 2")
+        second_listing = commands.index("set", first_listing + 1)
+        self.assertLess(valid_index, first_listing)
+        self.assertLess(first_listing, invalid_index)
+        self.assertLess(invalid_index, second_listing)
 
     def test_set_options_uses_valid_boolean_syntax(self):
         from cases import CASES

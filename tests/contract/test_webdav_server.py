@@ -93,6 +93,23 @@ class WebDAVServerTests(unittest.TestCase):
         finally:
             self.server.start()
 
+    def test_propfind_consumes_body_before_keepalive_request(self):
+        connection = http.client.HTTPConnection("127.0.0.1", 18080, timeout=3)
+        try:
+            connection.request(
+                "PROPFIND", "/", body=b"<D:propfind xmlns:D='DAV:'/>",
+                headers={"Depth": "0"},
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 207)
+            response.read()
+            connection.request("OPTIONS", "/")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            response.read()
+        finally:
+            connection.close()
+
     def test_propfind_mkcol_delete_move_and_copy(self):
         status, body, _ = self.request("PROPFIND", "/", headers={"Depth": "1"})
         self.assertEqual(status, 207)

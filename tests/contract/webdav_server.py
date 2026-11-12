@@ -75,6 +75,9 @@ class WebDAVServer:
                 self._respond(204, b"")
             def do_PROPFIND(self):
                 path = self._path()
+                body_length = int(self.headers.get("Content-Length", "0"))
+                if body_length:
+                    self.rfile.read(body_length)
                 with owner._lock:
                     if not owner._authorized(self): return
                     found = path in owner._resources or path.rstrip("/") + "/" in owner._resources
