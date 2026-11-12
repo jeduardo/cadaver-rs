@@ -94,9 +94,9 @@ CASES = (
         "describe tolerant\ndescribe unknown\necho hello world\nquit\n"
     )),
     c("invalid-options", commands=(
-        "set lockscope bad\nset lockdepth 9\nset searchdepth 2\n"
-        "set debug nonsense\nset unknown x\nset tolerant maybe\n"
-        "set\nquit\n"
+        "set lockscope bad\nset lockdepth 9\nset searchdepth 1\n"
+        "set\nset searchdepth 2\nset debug nonsense\n"
+        "set unknown x\nset tolerant maybe\nset\nquit\n"
     )),
     c("local-commands", commands="lpwd\nlcd .\nlpwd\nlls .\nquit\n"),
     c("argument-errors", commands=(
