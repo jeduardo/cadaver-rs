@@ -1,7 +1,7 @@
-# CLI interface inventory (Task 5)
+# CLI interface inventory (Task 6, partial)
 
-Entries map to cases in `tests/contract/cases.py`. Task 6/7 WebDAV behavior
-beyond basic open and close remains pending.
+Entries map to cases in `tests/contract/cases.py`. Task 6 coverage remains
+incomplete; see the local Task 6 report.
 
 ## Startup
 
@@ -16,43 +16,32 @@ beyond basic open and close remains pending.
 | Missing and extra URL | `no-url`, `missing-url` |
 | Missing HOME and unreadable rc | `missing-home`, `unreadable-rc` |
 
-`rcfile-controlled` loads `set tolerant` from a test rc file. The captured
-option list confirms `tolerant: on`. `unreadable-rc` passes the existing HOME
-directory as the rc path. The C client exits 0 and prints no rc read error for
-that path.
-
 ## Commands and aliases
 
 | Interface | Case IDs |
 |---|---|
-| `help`, `h`, `?`, `about` | `commands-aliases` |
-| Disconnected `open` and `close` | `commands-aliases` |
-| Successful authenticated `open`, `pwd`, and `close` | `open-close-success` |
-| `quit` | `commands-aliases` |
-| `exit` | `quit-aliases` |
-| `bye` | `bye-alias` |
-| `set`, `unset`, `describe`, and `echo` | `set-options`, `invalid-options` |
-| `lpwd`, `lcd`, and `lls` | `local-commands` |
-| Unknown command | `unknown-command` |
-| Argument-count errors | `argument-errors` |
+| `help`, `h`, `?`, `about`; disconnected `open` and `close` | `commands-aliases` |
+| Authenticated `open`, `pwd`, and `close` | `open-close-success` |
+| `quit`, `exit`, `bye` | `commands-aliases`, `quit-aliases`, `bye-alias` |
+| `set`, `unset`, `describe`, `echo` | `set-options`, `invalid-options` |
+| `lpwd`, `lcd`, `lls` | `local-commands` |
+| Unknown command; argument errors | `unknown-command`, `argument-errors` |
+| `ls`, `cd`, `pwd`, `mkdir`, `rmcol`, `cp`, `mv`, `rename`, `rm` | `resource-commands` |
+| Missing remote listing | `resource-missing` |
+| `get`, `put`, `mget`, `mput` | `get-put-transfer` (capture only; outcome assertion pending) |
+| Missing transfer sources | `transfer-missing` |
 
-The successful open case uses a server that requires credentials from the
-controlled `.netrc` file. Its transcript confirms the connection with `pwd`
-and then closes it.
-
-## Runtime options
+## Runtime options and profiles
 
 `set-options` covers `tolerant`, `overwrite`, `expect100`, `utf8`, `quiet`,
 `searchall`, `keepalive`, `lockowner`, `lockstore`, `editor`, `client-cert`,
 `client-cert-uri`, `namespace`, `pager`, `proxy`, `proxy-port`, `systemproxy`,
 `searchorder`, `searchdorder`, `debug`, `lockscope`, `lockdepth`, and
-`searchdepth`. Boolean options use the supported `set name` or `unset name`
-syntax. `invalid-options` covers invalid values for `lockscope`, `lockdepth`,
-`debug`, and `tolerant`, plus an unknown option. `searchdepth 2` falls back to
-`infinity`, which the captured option list confirms.
+`searchdepth`. `invalid-options` covers invalid values and unknown options.
 
-## Interactive profiles
+`readline-prompt`, `eof`, and `input-echo` run with both build profiles.
 
-`readline-prompt`, `eof`, and `input-echo` run with both build profiles. The
-EOF case sends Ctrl-D after the prompt appears. Profile-specific fixtures are
-used when output bytes differ.
+Not yet covered: `resumeget`, `cat`, `less`/`more`, `head`, `edit`, complete
+local-file error checks, multiple-file byte/state checks, and representative
+server error outcomes. The checked-in fake pager/editor helpers have not yet
+been integrated into cases. Task 6 completion is not claimed.
