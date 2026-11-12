@@ -92,11 +92,7 @@ def run_case(binary, case, fixture_root=FIXTURES, profile="readline",
             "TERM": "xterm",
             **dict(case.environment),
         }
-        setup = (
-            (lambda home, work: case.setup(home, server, work)
-             if case.id == "get-put-transfer" else case.setup(home, server))
-            if case.setup else None
-        )
+        setup = (lambda home, work: case.setup(home, work, server)) if case.setup else None
         result = run_program(
             Path(binary), arguments, case.input_bytes, workspace, environment,
             case.use_pty, case.timeout_seconds, setup=setup,

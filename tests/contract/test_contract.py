@@ -129,13 +129,33 @@ class ContractTests(unittest.TestCase):
             "status.txt": b"0\n", "stdout.txt": b"readline\n", "stderr.txt": b""})
         self.assertFalse((profile_root / "readline" / "sample").exists())
 
+    def test_setup_receives_work_before_process_runs(self):
+        from cases import Case
+        observed = []
+        fixture = self.root / "common" / "setup-work"
+        fixture.mkdir()
+        for name, value in (("status.txt", b"0\n"), ("stdout.txt", b""),
+                            ("stderr.txt", b"")):
+            (fixture / name).write_bytes(value)
+
+        def setup(home, work, server):
+            (work / "created-before-process").write_text("ready")
+            observed.append((home, server))
+
+        case = Case("setup-work", (), b"", False, 2, 0, fixture, setup=setup)
+        binary = self.root / "child"
+        binary.write_text("#!/bin/sh\ntest -f created-before-process\n")
+        binary.chmod(0o755)
+        run_case(binary, case, self.root, "no-readline")
+        self.assertTrue(observed)
+
     def test_case_rcfile_and_eof_setup_are_effective(self):
         from cases import CASES
         cases = {case.id: case for case in CASES}
         rc = cases["rcfile-controlled"]
         home = self.root / "home"
         home.mkdir()
-        rc.setup(home, None)
+        rc.setup(home, home, None)
         self.assertEqual((home / "test.rc").read_text(), "set tolerant\n")
         self.assertIn("set\n", rc.input_bytes.decode())
         self.assertEqual(cases["unreadable-rc"].arguments[1], "$HOME")

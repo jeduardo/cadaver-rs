@@ -5,7 +5,7 @@ from typing import Callable, Mapping
 from webdav_server import WebDAVServer
 
 OutcomeCheck = Callable[[WebDAVServer, Path], None]
-Setup = Callable[[Path, WebDAVServer], None]
+Setup = Callable[[Path, Path, WebDAVServer], None]
 
 
 @dataclass(frozen=True)
@@ -43,19 +43,19 @@ def c(id, args=(), commands=None, pty=True, status=0, environment=None,
     )
 
 
-def rc_setup(home, _server):
+def rc_setup(home, _work, _server):
     (home / "test.rc").write_text("set tolerant\n")
 
 
-def netrc_setup(home, _server):
+def netrc_setup(home, _work, _server):
     (home / ".netrc").write_text(
         "machine 127.0.0.1 login test password secret\n"
     )
 
 
-def auth_setup(home, server):
+def auth_setup(home, work, server):
     server.require_auth("test", "secret")
-    netrc_setup(home, server)
+    netrc_setup(home, work, server)
 
 
 def authenticated_open_check(server, _work):
@@ -63,37 +63,80 @@ def authenticated_open_check(server, _work):
         raise AssertionError("open did not use authenticated WebDAV access")
 
 
-def resource_setup(_home, server):
+def resource_setup(_home, _work, server):
     from webdav_server import ResourceState
-    state = ResourceState(
-        "/collection/name with space", False, b"resource bytes\n",
-        server.FIXED_TIME, {}, None, (), (),
+    states = (
+        ResourceState("/collection/name with space", False, b"resource bytes\n",
+                      server.FIXED_TIME, {}, None, (), ()),
+        ResourceState("/collection/delete-target.txt", False, b"delete me\n",
+                      server.FIXED_TIME, {}, None, (), ()),
     )
     with server._lock:
-        server._resources[state.path] = state
+        for state in states:
+            server._resources[state.path] = state
 
 
 def resource_changes_check(server, _work):
     state = server.snapshot()
     if "/collection/name with space" not in state:
         raise AssertionError("encoded-name resource missing")
-    for path in ("/collection/made/", "/collection/copied.txt",
-                 "/collection/moved.txt", "/collection/renamed.txt"):
+    for path in ("/collection/copied.txt", "/collection/moved.txt",
+                 "/collection/canonical-copy.txt", "/collection/delete-target.txt",
+                 "/collection/renamed-source.txt"):
         if path in state:
-            raise AssertionError("deleted resource remains: " + path)
-    if "/collection/readme.txt" not in state:
-        raise AssertionError("original resource missing")
+            raise AssertionError("temporary or deleted resource remains: " + path)
+    moved = state.get("/collection/canonical-moved.txt")
+    if moved is None or moved.content != b"Hello, WebDAV!\n":
+        raise AssertionError("canonical move destination has unexpected content")
+    if "/collection/made/" not in state:
+        raise AssertionError("created collection missing")
+    preserved = state.get("/collection/preserved.txt")
+    if preserved is None or preserved.content != b"Hello, WebDAV!\n":
+        raise AssertionError("preserved copy has unexpected content")
+    renamed = state.get("/collection/renamed.txt")
+    if renamed is None or renamed.content != b"Hello, WebDAV!\n":
+        raise AssertionError("renamed resource has unexpected content")
+    if "/collection/readme.txt" in state:
+        raise AssertionError("renamed source remains")
+    for path in ("/collection/copied.txt", "/collection/moved.txt"):
+        if path in state:
+            raise AssertionError("cp/mv temporary resource remains: " + path)
 
 
 def missing_resource_check(server, _work):
-    if "/missing" in server.snapshot():
+    state = server.snapshot()
+    if "/missing" in state:
         raise AssertionError("missing resource unexpectedly exists")
+    for path in ("/collection/missing-copy.txt", "/collection/missing-move.txt",
+                 "/collection/missing-alias-copy.txt",
+                 "/collection/missing-alias-move.txt"):
+        if path in state:
+            raise AssertionError("missing resource unexpectedly exists: " + path)
 
 
-def transfer_setup(home, server, work=None):
-    work = work or home
+def transfer_setup(home, work, server):
+    from webdav_server import ResourceState
     (work / "upload space-☃.txt").write_bytes("uploaded ☃\n".encode())
+    (work / "second upload.txt").write_bytes(b"second upload\n")
     (work / "download-target.txt").write_bytes(b"prefix")
+    state = ResourceState("/collection/second.txt", False, b"second remote\n",
+                          server.FIXED_TIME, {}, None, (), ())
+    with server._lock:
+        server._resources[state.path] = state
+
+
+def transfer_outcome_check(server, work):
+    for name, expected in (("readme copy.txt", b"Hello, WebDAV!\n"),
+                           ("readme.txt", b"Hello, WebDAV!\n"),
+                           ("second.txt", b"second remote\n")):
+        if (work / name).read_bytes() != expected:
+            raise AssertionError("downloaded bytes differ for " + name)
+    state = server.snapshot()
+    for name, expected in (("/collection/standalone upload-☃.txt", "uploaded ☃\n".encode()),
+                           ("/collection/upload space-☃.txt", "uploaded ☃\n".encode()),
+                           ("/collection/second upload.txt", b"second upload\n")):
+        if state[name].content != expected:
+            raise AssertionError("uploaded bytes differ for " + name)
 
 
 CASES = (
@@ -151,19 +194,30 @@ CASES = (
     ), setup=auth_setup,
       outcome_checks=(authenticated_open_check,)),
     c("resource-commands", commands=(
-        "open http://127.0.0.1:18080/\nls\ncd collection\npwd\n"
-        "mkdir made\nrmcol made\ncp readme.txt copied.txt\n"
-        "mv copied.txt moved.txt\nrename moved.txt renamed.txt\n"
-        "rm renamed.txt\nquit\n"
+        "open http://127.0.0.1:18080/\nls\ncd collection\npwd\nls\n"
+        "mkcol canonical-made\nrmcol canonical-made\nmkdir made\n"
+        "copy readme.txt canonical-copy.txt\n"
+        "move canonical-copy.txt canonical-moved.txt\n"
+        "delete delete-target.txt\n"
+        "cp readme.txt copied.txt\nmv copied.txt moved.txt\n"
+        "rm moved.txt\ncp readme.txt preserved.txt\n"
+        "rename readme.txt renamed.txt\nquit\n"
     ), setup=resource_setup,
       outcome_checks=(resource_changes_check,)),
     c("resource-missing", commands=(
-        "open http://127.0.0.1:18080/\nls missing\nquit\n"
+        "open http://127.0.0.1:18080/\ncd collection\n"
+        "delete absent.txt\ncopy absent.txt missing-copy.txt\n"
+        "move absent.txt missing-move.txt\nrm absent.txt\n"
+        "cp absent.txt missing-alias-copy.txt\n"
+        "mv absent.txt missing-alias-move.txt\nls missing\nquit\n"
     ), outcome_checks=(missing_resource_check,)),
     c("get-put-transfer", commands=(
         "open http://127.0.0.1:18080/\ncd collection\nget readme.txt 'readme copy.txt'\n"
-        "put 'upload space-☃.txt'\nmget readme.txt\nmput 'upload space-☃.txt'\nquit\n"
-    ), setup=transfer_setup),
+        "put 'upload space-☃.txt' 'standalone upload-☃.txt'\n"
+        "mget readme.txt second.txt\n"
+        "mput 'upload space-☃.txt' 'second upload.txt'\nquit\n"
+    ), setup=transfer_setup,
+       outcome_checks=(transfer_outcome_check,)),
     c("transfer-missing", commands=(
         "open http://127.0.0.1:18080/\nget absent.txt\nput absent-local.txt\nquit\n"
     )),
