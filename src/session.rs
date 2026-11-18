@@ -160,6 +160,7 @@ pub struct DavResponse {
     pub status: u16,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    pub final_url: Option<Url>,
     pub authentication_retries: usize,
 }
 
@@ -287,6 +288,7 @@ pub struct DavSession {
     host: String,
     port: String,
     current_path: String,
+    previous_path: Option<String>,
     dav_enabled: bool,
     event_sender: Sender<SessionEvent>,
     event_receiver: Receiver<SessionEvent>,
@@ -341,6 +343,7 @@ impl DavSession {
             host,
             port,
             current_path,
+            previous_path: None,
             dav_enabled: false,
             event_sender,
             event_receiver,
@@ -410,6 +413,21 @@ impl DavSession {
     }
 
     #[doc = concat!(
+        "Sends a `WebDAV` request with a custom retry message.\n\n# Errors\n",
+        "Returns `SessionError` if URL validation, authentication, or transport fails."
+    )]
+    pub fn request_with_retry_message(
+        &mut self,
+        method: &str,
+        path: &str,
+        body: &[u8],
+        prompter: &mut impl CredentialPrompter,
+        retry_message: &str,
+    ) -> Result<DavResponse, SessionError> {
+        self.request_with_headers_retry_message(method, path, &[], body, prompter, retry_message)
+    }
+
+    #[doc = concat!(
         "Sends a `WebDAV` request with headers.\n\n# Errors\n",
         "Returns `SessionError` if URL validation, authentication, or transport fails."
     )]
@@ -420,6 +438,18 @@ impl DavSession {
         headers: &[(String, String)],
         body: &[u8],
         prompter: &mut impl CredentialPrompter,
+    ) -> Result<DavResponse, SessionError> {
+        self.request_with_headers_retry_message(method, path, headers, body, prompter, "Retrying: ")
+    }
+
+    fn request_with_headers_retry_message(
+        &mut self,
+        method: &str,
+        path: &str,
+        headers: &[(String, String)],
+        body: &[u8],
+        prompter: &mut impl CredentialPrompter,
+        retry_message: &str,
     ) -> Result<DavResponse, SessionError> {
         let request_url = request_url(&self.base_url, path)?;
         let method = Method::from_bytes(method.as_bytes())
@@ -460,10 +490,16 @@ impl DavSession {
                 }
             }
             if attempts >= AUTHENTICATION_RETRIES {
+                if credentials.is_some() {
+                    prompter.display_message("Retrying: ")?;
+                }
                 self.credentials = None;
                 return Err(SessionError::AuthenticationRejected {
                     path: self.current_path.clone(),
                 });
+            }
+            if credentials.is_some() {
+                prompter.display_message(retry_message)?;
             }
             prompter.display_message(&format!(
                 "Authentication required for WebDAV on server `{}':\n",
@@ -531,11 +567,23 @@ impl DavSession {
     /// Returns the full URL of the active collection.
     #[doc = "# Errors\nReturns `SessionError` when the URL cannot be formed."]
     pub fn current_url(&self) -> Result<String, SessionError> {
-        request_url(&self.base_url, &self.current_path).map(|url| url.to_string())
+        self.url_for_path(&self.current_path)
+    }
+
+    /// Returns the full URL for a session path.
+    #[doc = "# Errors\nReturns `SessionError` when the URL cannot be formed."]
+    pub fn url_for_path(&self, path: &str) -> Result<String, SessionError> {
+        request_url(&self.base_url, path).map(|url| url.to_string())
+    }
+
+    pub(crate) fn previous_path(&self) -> Option<&str> {
+        self.previous_path.as_deref()
     }
 
     pub(crate) fn set_current_path(&mut self, path: String) {
-        self.current_path = path;
+        if self.current_path != path {
+            self.previous_path = Some(std::mem::replace(&mut self.current_path, path));
+        }
     }
 
     pub fn logout(&mut self) {
@@ -1106,6 +1154,7 @@ fn is_name_resolution_error(detail: &str) -> bool {
 
 fn collect_response(response: Response) -> Result<DavResponse, SessionError> {
     let status = response.status().as_u16();
+    let final_url = Some(response.url().clone());
     let headers = response
         .headers()
         .iter()
@@ -1121,6 +1170,7 @@ fn collect_response(response: Response) -> Result<DavResponse, SessionError> {
         status,
         headers,
         body,
+        final_url,
         authentication_retries: 0,
     })
 }
@@ -1600,6 +1650,7 @@ mod tests {
             host: "dav.example".to_owned(),
             port: "443".to_owned(),
             current_path: current_path.to_owned(),
+            previous_path: None,
             dav_enabled: true,
             event_sender,
             event_receiver,

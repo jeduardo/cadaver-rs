@@ -505,6 +505,11 @@ impl Config {
 
     /// Builds connection settings from a URL and the current runtime options.
     #[must_use]
+    pub const fn overwrite_enabled(&self) -> bool {
+        self.overwrite.is_on()
+    }
+
+    #[must_use]
     pub fn connection_options(&self, url: String) -> ConnectionOptions {
         ConnectionOptions {
             url,

@@ -1,8 +1,11 @@
 use std::io::{self, Write};
 
-use percent_encoding::percent_decode_str;
+use time::{Duration, Month, OffsetDateTime, UtcOffset, format_description::well_known::Rfc2822};
 
-use crate::dav::resources::{CollectionListing, Resource};
+use crate::dav::{
+    path::native_path_from_uri,
+    resources::{CollectionListing, Resource},
+};
 
 pub(crate) const HELP_TEXT: &str = concat!(
     "Usage: cadaver [OPTIONS] URL\n",
@@ -47,6 +50,9 @@ pub(crate) const VERSION_TEXT: &str = concat!(
 
 pub(crate) fn collection_listing_text(listing: &CollectionListing) -> String {
     let path = escape_terminal_controls(&listing.path);
+    if listing.resources.is_empty() {
+        return format!("Listing collection `{path}': collection is empty.\n");
+    }
     let mut text = format!("Listing collection `{path}': succeeded.\n");
     for resource in &listing.resources {
         text.push_str(&resource_listing_line(resource));
@@ -56,32 +62,65 @@ pub(crate) fn collection_listing_text(listing: &CollectionListing) -> String {
 
 fn resource_listing_line(resource: &Resource) -> String {
     let kind = if resource.is_collection { "Coll:" } else { "" };
+    let exec_char = if resource.is_executable { '*' } else { ' ' };
     let href = resource.href.trim_end_matches('/');
-    let decoded_name = percent_decode_str(href).decode_utf8_lossy();
-    let name = decoded_name.rsplit('/').next().unwrap_or("").to_owned();
-    let name = escape_terminal_controls(&name);
+    let encoded_name = href.rsplit('/').next().unwrap_or("");
+    let decoded_name = native_path_from_uri(encoded_name);
+    let name = escape_terminal_controls(&decoded_name);
     let modified = resource.last_modified.as_deref().map_or_else(
         || "  (unknown) ".to_owned(),
         |value| escape_terminal_controls(&format_listing_time(value)),
     );
     format!(
         "{:>5} {}{}{:<29} {:>10}  {}\n",
-        kind, ' ', ' ', name, resource.size, modified
+        kind, ' ', exec_char, name, resource.size, modified
     )
 }
 
 fn format_listing_time(value: &str) -> String {
-    let mut fields = value.split_whitespace().skip(1);
-    let Some(day) = fields.next().and_then(|day| day.parse::<u32>().ok()) else {
+    let Ok(modified) = OffsetDateTime::parse(value, &Rfc2822) else {
+        return "  (unknown) ".to_owned();
+    };
+    let Ok(local_offset) = UtcOffset::local_offset_at(modified) else {
         return "???".to_owned();
     };
-    let Some(month) = fields.next() else {
-        return "???".to_owned();
-    };
-    let Some(year) = fields.next() else {
-        return "???".to_owned();
-    };
-    format!("{month} {day:>2}  {year}")
+    let local_time = modified.to_offset(local_offset);
+    let elapsed_seconds = OffsetDateTime::now_utc()
+        .unix_timestamp()
+        .checked_sub(modified.unix_timestamp());
+    let show_year = elapsed_seconds.is_none_or(|elapsed| {
+        elapsed > Duration::days(180).whole_seconds()
+            || elapsed < Duration::hours(-1).whole_seconds()
+    });
+    let month = month_abbreviation(local_time.month());
+
+    if show_year {
+        format!("{month} {:>2}  {}", local_time.day(), local_time.year())
+    } else {
+        format!(
+            "{month} {:>2} {:02}:{:02}",
+            local_time.day(),
+            local_time.hour(),
+            local_time.minute()
+        )
+    }
+}
+
+fn month_abbreviation(month: Month) -> &'static str {
+    match month {
+        Month::January => "Jan",
+        Month::February => "Feb",
+        Month::March => "Mar",
+        Month::April => "Apr",
+        Month::May => "May",
+        Month::June => "Jun",
+        Month::July => "Jul",
+        Month::August => "Aug",
+        Month::September => "Sep",
+        Month::October => "Oct",
+        Month::November => "Nov",
+        Month::December => "Dec",
+    }
 }
 
 pub(crate) fn escape_terminal_controls(value: &str) -> String {
@@ -119,8 +158,44 @@ pub(crate) fn write_stderr(text: &str) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::collection_listing_text;
+    use super::{collection_listing_text, format_listing_time};
     use crate::dav::resources::{CollectionListing, Resource};
+
+    #[test]
+    fn collection_listing_decodes_the_final_native_path_component() {
+        let listing = CollectionListing {
+            path: "/collection/".to_owned(),
+            resources: vec![Resource {
+                href: "/collection/name%2Fpart".to_owned(),
+                is_collection: false,
+                size: 0,
+                is_executable: false,
+                last_modified: None,
+            }],
+        };
+
+        let text = collection_listing_text(&listing);
+
+        assert!(text.contains("name/part"));
+    }
+
+    #[test]
+    fn empty_collection_listing_uses_the_empty_message() {
+        let listing = CollectionListing {
+            path: "/empty/".to_owned(),
+            resources: Vec::new(),
+        };
+
+        assert_eq!(
+            "Listing collection `/empty/': collection is empty.\n",
+            collection_listing_text(&listing)
+        );
+    }
+
+    #[test]
+    fn invalid_last_modified_uses_the_unknown_timestamp_label() {
+        assert_eq!("  (unknown) ", format_listing_time("not a timestamp"));
+    }
 
     #[test]
     fn collection_listing_escapes_terminal_controls_and_bidi_markers() {
@@ -130,6 +205,7 @@ mod tests {
                 href: "/name%1b[31m%e2%80%ae.file".to_owned(),
                 is_collection: false,
                 size: 0,
+                is_executable: false,
                 last_modified: None,
             }],
         };

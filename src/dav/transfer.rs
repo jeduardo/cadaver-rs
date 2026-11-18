@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -26,7 +26,11 @@ pub enum TransferError {
     /// The `WebDAV` request failed.
     Session(SessionError),
     /// The server returned a non-success HTTP status.
-    HttpStatus { status: u16, path: String },
+    HttpStatus {
+        status: u16,
+        path: String,
+        response_size: u64,
+    },
     /// The response body size could not be represented as a file size.
     InvalidSize,
     /// The local file could not be written.
@@ -37,7 +41,7 @@ impl Display for TransferError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Session(error) => Display::fmt(error, formatter),
-            Self::HttpStatus { status, path } => {
+            Self::HttpStatus { status, path, .. } => {
                 let display_path = crate::output::escape_terminal_controls(path);
                 write!(
                     formatter,
@@ -75,16 +79,23 @@ pub fn download(
     local_path: &Path,
     prompter: &mut impl CredentialPrompter,
 ) -> Result<DownloadSummary, TransferError> {
-    let response = session.request("GET", remote_path, &[], prompter)?;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(local_path)
+        .map_err(TransferError::LocalFile)?;
+    let response =
+        session.request_with_retry_message("GET", remote_path, &[], prompter, "Retrying [.\n")?;
+    let response_size =
+        u64::try_from(response.body.len()).map_err(|_| TransferError::InvalidSize)?;
     if !(200..300).contains(&response.status) {
         return Err(TransferError::HttpStatus {
             status: response.status,
             path: remote_path.to_owned(),
+            response_size,
         });
     }
-    let bytes_written =
-        u64::try_from(response.body.len()).map_err(|_| TransferError::InvalidSize)?;
-    let mut file = File::create(local_path).map_err(TransferError::LocalFile)?;
+    let bytes_written = response_size;
     file.write_all(&response.body)
         .map_err(TransferError::LocalFile)?;
 

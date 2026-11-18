@@ -162,6 +162,12 @@ pub fn parse(input: &str) -> Result<CommandInvocation, CommandError> {
 }
 
 /// Returns the canonical command name for a known name or alias.
+#[cfg(feature = "readline")]
+#[must_use]
+pub(crate) const fn completion_names() -> &'static [&'static str] {
+    COMMAND_NAMES
+}
+
 #[must_use]
 pub fn canonical_name(name: &str) -> Option<&'static str> {
     if name.eq_ignore_ascii_case("more") {
