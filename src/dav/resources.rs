@@ -12,9 +12,9 @@ use crate::{
 use super::path::{PathError, PathKind, resolve_remote_path};
 
 const PROPFIND_BODY: &[u8] = concat!(
-    "<D:propfind xmlns:D='DAV:'>",
+    "<D:propfind xmlns:D='DAV:' xmlns:A='http://apache.org/dav/props/'>",
     "<D:prop><D:getcontentlength/><D:getlastmodified/>",
-    "<D:resourcetype/></D:prop></D:propfind>"
+    "<D:resourcetype/><A:executable/></D:prop></D:propfind>"
 )
 .as_bytes();
 
@@ -27,6 +27,8 @@ pub struct Resource {
     pub is_collection: bool,
     /// Resource size in bytes.
     pub size: u64,
+    /// Whether the server marks the resource executable.
+    pub is_executable: bool,
     /// HTTP modification date returned by the server.
     pub last_modified: Option<String>,
 }
@@ -49,6 +51,12 @@ pub enum ResourceError {
     Session(SessionError),
     /// The server returned a non-success HTTP status.
     HttpStatus { status: u16, path: String },
+    /// A resource operation returned a non-success HTTP status.
+    OperationStatus(u16),
+    /// The resource is a collection and cannot be removed with `delete`.
+    IsCollection(String),
+    /// The source is a collection, but the destination is not.
+    CollectionDestinationRequired { source: String, destination: String },
     /// The XML body could not be parsed as a DAV multistatus.
     InvalidMultistatus(String),
     /// A response did not contain an href.
@@ -57,6 +65,10 @@ pub enum ResourceError {
     InvalidSize(String),
     /// The requested path did not name a collection.
     NotCollection(String),
+    /// A `cd -` command has no previous collection to restore.
+    NoPreviousCollection,
+    /// The server returned a different resource href than the requested path.
+    MismatchedHref { requested: String, found: String },
 }
 
 impl Display for ResourceError {
@@ -68,8 +80,29 @@ impl Display for ResourceError {
                 let display_path = crate::output::escape_terminal_controls(path);
                 write!(
                     formatter,
-                    "Could not access {display_path} (not WebDAV-enabled?):\n{} {status}",
+                    "Could not access {display_path} (not WebDAV-enabled?):\n{status} {}",
                     status_reason(*status)
+                )
+            }
+            Self::OperationStatus(status) => {
+                write!(formatter, "{} {status}", status_reason(*status))
+            }
+            Self::IsCollection(path) => {
+                let display_path = crate::output::escape_terminal_controls(path);
+                write!(
+                    formatter,
+                    "is a collection resource.\nThe `rm' command cannot be used to delete a collection.\nUse `rmcol {display_path}' to delete this collection and ALL its contents."
+                )
+            }
+            Self::CollectionDestinationRequired {
+                source,
+                destination,
+            } => {
+                let display_source = crate::output::escape_terminal_controls(source);
+                let display_destination = crate::output::escape_terminal_controls(destination);
+                write!(
+                    formatter,
+                    "Error: Refusing to copy collection '{display_source}' to non-collection '{display_destination}'"
                 )
             }
             Self::InvalidMultistatus(detail) => {
@@ -87,6 +120,16 @@ impl Display for ResourceError {
             Self::NotCollection(path) => {
                 let display_path = crate::output::escape_terminal_controls(path);
                 write!(formatter, "Resource `{display_path}' is not a collection")
+            }
+            Self::NoPreviousCollection => formatter.write_str("No previous collection."),
+            Self::MismatchedHref { requested, found } => {
+                let display_requested = crate::output::escape_terminal_controls(requested);
+                let display_found = crate::output::escape_terminal_controls(found);
+                write!(
+                    formatter,
+                    "Could not access {display_requested} (not WebDAV-enabled?):\n\
+                     Unknown resource found at '{display_found}' without WebDAV support"
+                )
             }
         }
     }
@@ -141,7 +184,14 @@ pub fn change_directory(
     path: &str,
     prompter: &mut impl CredentialPrompter,
 ) -> Result<(), ResourceError> {
-    let uri_path = resolve_remote_path(session.current_path(), path, PathKind::Collection)?;
+    let uri_path = if path == "-" {
+        session
+            .previous_path()
+            .map(str::to_owned)
+            .ok_or(ResourceError::NoPreviousCollection)?
+    } else {
+        resolve_remote_path(session.current_path(), path, PathKind::Collection)?
+    };
     let response = session.request_with_headers(
         "PROPFIND",
         &uri_path,
@@ -157,11 +207,19 @@ pub fn change_directory(
     }
 
     let resources = parse_multistatus(&response.body)?;
-    let collection_exists = resources
-        .iter()
-        .any(|resource| resource.href == uri_path && resource.is_collection);
-    if !collection_exists {
-        return Err(ResourceError::NotCollection(uri_path));
+    let matching_resource = resources.iter().find(|resource| resource.href == uri_path);
+    match matching_resource {
+        Some(resource) if resource.is_collection => {}
+        Some(_) => return Err(ResourceError::NotCollection(uri_path)),
+        None => {
+            let Some(resource) = resources.first() else {
+                return Err(ResourceError::NotCollection(uri_path));
+            };
+            return Err(ResourceError::MismatchedHref {
+                requested: uri_path,
+                found: resource.href.clone(),
+            });
+        }
     }
     session.set_current_path(uri_path);
     Ok(())
@@ -170,6 +228,21 @@ pub fn change_directory(
 /// Fetches and parses a collection listing.
 #[doc = "# Errors\nReturns `ResourceError` for request or response failures."]
 pub fn list_collection(
+    session: &mut DavSession,
+    path: Option<&str>,
+    prompter: &mut impl CredentialPrompter,
+) -> Result<CollectionListing, ResourceError> {
+    let mut listing = list_collection_unsorted(session, path, prompter)?;
+    listing.resources.sort_by(|left, right| {
+        right
+            .is_collection
+            .cmp(&left.is_collection)
+            .then_with(|| left.href.cmp(&right.href))
+    });
+    Ok(listing)
+}
+
+pub(crate) fn list_collection_unsorted(
     session: &mut DavSession,
     path: Option<&str>,
     prompter: &mut impl CredentialPrompter,
@@ -194,16 +267,123 @@ pub fn list_collection(
 
     let mut resources = parse_multistatus(&response.body)?;
     resources.retain(|resource| resource.href != uri_path);
-    resources.sort_by(|left, right| {
-        right
-            .is_collection
-            .cmp(&left.is_collection)
-            .then_with(|| left.href.cmp(&right.href))
-    });
     Ok(CollectionListing {
         path: uri_path,
         resources,
     })
+}
+
+/// Reads the resource type at a path when the server returns a DAV response.
+#[doc = "# Errors\nReturns `ResourceError` when the request or response is invalid."]
+pub fn inspect_resource(
+    session: &mut DavSession,
+    uri_path: &str,
+    prompter: &mut impl CredentialPrompter,
+) -> Result<Option<Resource>, ResourceError> {
+    let response = session.request_with_headers(
+        "PROPFIND",
+        uri_path,
+        &[("Depth".to_owned(), "0".to_owned())],
+        PROPFIND_BODY,
+        prompter,
+    )?;
+    if response.status != 207 {
+        return Ok(None);
+    }
+
+    let resources = parse_multistatus(&response.body)?;
+    let final_path = response
+        .final_url
+        .as_ref()
+        .map_or(uri_path, |url| url.path());
+    if let Some(resource) = resources.iter().find(|resource| {
+        href_matches_path(&resource.href, uri_path) || href_matches_path(&resource.href, final_path)
+    }) {
+        return Ok(Some(resource.clone()));
+    }
+    match resources.first() {
+        Some(resource) => Err(ResourceError::MismatchedHref {
+            requested: uri_path.to_owned(),
+            found: resource.href.clone(),
+        }),
+        None => Ok(None),
+    }
+}
+
+/// Creates a remote collection.
+#[doc = "# Errors\nReturns `ResourceError` when the request fails."]
+pub fn make_collection(
+    session: &mut DavSession,
+    uri_path: &str,
+    prompter: &mut impl CredentialPrompter,
+) -> Result<(), ResourceError> {
+    perform_resource_operation(session, "MKCOL", uri_path, &[], prompter)
+}
+
+/// Deletes a remote resource or collection.
+#[doc = "# Errors\nReturns `ResourceError` when the request fails."]
+pub fn delete_resource(
+    session: &mut DavSession,
+    uri_path: &str,
+    prompter: &mut impl CredentialPrompter,
+) -> Result<(), ResourceError> {
+    perform_resource_operation(session, "DELETE", uri_path, &[], prompter)
+}
+
+/// Copies a remote resource to a destination path.
+#[doc = "# Errors\nReturns `ResourceError` when the request or URL fails."]
+pub fn copy_resource(
+    session: &mut DavSession,
+    source: &str,
+    destination: &str,
+    overwrite: bool,
+    prompter: &mut impl CredentialPrompter,
+) -> Result<(), ResourceError> {
+    let destination = session.url_for_path(destination)?;
+    let headers = vec![
+        ("Destination".to_owned(), destination),
+        (
+            "Overwrite".to_owned(),
+            if overwrite { "T" } else { "F" }.to_owned(),
+        ),
+        ("Depth".to_owned(), "infinity".to_owned()),
+    ];
+    perform_resource_operation(session, "COPY", source, &headers, prompter)
+}
+
+/// Moves a remote resource to a destination path.
+#[doc = "# Errors\nReturns `ResourceError` when the request or URL fails."]
+pub fn move_resource(
+    session: &mut DavSession,
+    source: &str,
+    destination: &str,
+    overwrite: bool,
+    prompter: &mut impl CredentialPrompter,
+) -> Result<(), ResourceError> {
+    let destination = session.url_for_path(destination)?;
+    let headers = vec![
+        ("Destination".to_owned(), destination),
+        (
+            "Overwrite".to_owned(),
+            if overwrite { "T" } else { "F" }.to_owned(),
+        ),
+    ];
+    perform_resource_operation(session, "MOVE", source, &headers, prompter)
+}
+
+fn perform_resource_operation(
+    session: &mut DavSession,
+    method: &str,
+    uri_path: &str,
+    headers: &[(String, String)],
+    prompter: &mut impl CredentialPrompter,
+) -> Result<(), ResourceError> {
+    let response = session.request_with_headers(method, uri_path, headers, &[], prompter)?;
+    if (200..300).contains(&response.status) {
+        Ok(())
+    } else {
+        Err(ResourceError::OperationStatus(response.status))
+    }
 }
 
 fn parse_response(response: Node<'_, '_>) -> Result<Resource, ResourceError> {
@@ -234,6 +414,11 @@ fn parse_response(response: Node<'_, '_>) -> Result<Resource, ResourceError> {
             .parse::<u64>()
             .map_err(|_| ResourceError::InvalidSize(value.to_owned()))
     })?;
+    let is_executable = property_nodes
+        .iter()
+        .find(|node| is_element(**node, "http://apache.org/dav/props/", "executable"))
+        .and_then(Node::text)
+        .is_some_and(|value| value.eq_ignore_ascii_case("T"));
     let last_modified = property_nodes
         .iter()
         .find(|node| is_dav_element(**node, "getlastmodified"))
@@ -244,6 +429,7 @@ fn parse_response(response: Node<'_, '_>) -> Result<Resource, ResourceError> {
         href,
         is_collection,
         size,
+        is_executable,
         last_modified,
     })
 }
@@ -261,9 +447,17 @@ fn child_named<'a, 'input>(node: Node<'a, 'input>, name: &str) -> Option<Node<'a
     node.children().find(|child| is_dav_element(*child, name))
 }
 
+fn href_matches_path(href: &str, path: &str) -> bool {
+    href == path || href.trim_end_matches('/') == path.trim_end_matches('/')
+}
+
 fn is_dav_element(node: Node<'_, '_>, name: &str) -> bool {
+    is_element(node, "DAV:", name)
+}
+
+fn is_element(node: Node<'_, '_>, namespace: &str, name: &str) -> bool {
     node.is_element()
-        && node.tag_name().namespace() == Some("DAV:")
+        && node.tag_name().namespace() == Some(namespace)
         && node.tag_name().name() == name
 }
 

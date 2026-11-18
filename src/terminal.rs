@@ -3,6 +3,10 @@ use std::{
     ffi::c_int,
     fmt::{self, Display, Formatter},
     io::{self, BufRead, Write},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 #[cfg(not(feature = "readline"))]
@@ -18,7 +22,19 @@ use std::{
 use signal_hook::iterator::Signals;
 
 #[cfg(feature = "readline")]
-use rustyline::{DefaultEditor, error::ReadlineError};
+use std::sync::Mutex;
+
+#[cfg(feature = "readline")]
+use rustyline::{
+    Context, Editor, Helper,
+    completion::{Completer, FilenameCompleter},
+    config::{CompletionType, Config},
+    error::ReadlineError,
+    highlight::Highlighter,
+    hint::Hinter,
+    history::DefaultHistory,
+    validate::Validator,
+};
 use std::io::IsTerminal;
 
 #[cfg(all(not(feature = "readline"), unix))]
@@ -28,19 +44,138 @@ const TERMINAL_SIGNALS: &[c_int] = &[SIGINT, SIGTERM, SIGABRT, SIGQUIT];
 
 #[cfg(feature = "readline")]
 pub struct Terminal {
-    editor: DefaultEditor,
+    editor: Editor<CompletionHelper, DefaultHistory>,
+    suppress_sigint: Arc<AtomicBool>,
+    remote_candidates: Arc<Mutex<Vec<String>>>,
 }
 
 #[cfg(all(not(feature = "readline"), unix))]
 pub struct Terminal {
     input_events: Receiver<InputEvent>,
     pending_input_lines: VecDeque<String>,
+    suppress_sigint: Arc<AtomicBool>,
 }
 
 #[cfg(all(not(feature = "readline"), not(unix)))]
 pub struct Terminal {
     pending_input_lines: VecDeque<String>,
+    suppress_sigint: Arc<AtomicBool>,
 }
+
+#[cfg(feature = "readline")]
+struct CompletionHelper {
+    filename_completer: FilenameCompleter,
+    remote_candidates: Arc<Mutex<Vec<String>>>,
+}
+
+#[cfg(feature = "readline")]
+impl CompletionHelper {
+    fn new(remote_candidates: Arc<Mutex<Vec<String>>>) -> Self {
+        Self {
+            filename_completer: FilenameCompleter::new(),
+            remote_candidates,
+        }
+    }
+}
+
+#[cfg(feature = "readline")]
+impl Completer for CompletionHelper {
+    type Candidate = String;
+
+    fn complete(
+        &self,
+        line: &str,
+        position: usize,
+        context: &Context<'_>,
+    ) -> rustyline::Result<(usize, Vec<Self::Candidate>)> {
+        let Some(line_before_cursor) = line.get(..position) else {
+            return Ok((0, Vec::new()));
+        };
+        let token_start = if let Some(index) = line_before_cursor.rfind([' ', '\t']) {
+            index.saturating_add(1)
+        } else {
+            0
+        };
+        let Some(partial) = line_before_cursor.get(token_start..) else {
+            return Ok((0, Vec::new()));
+        };
+        let command_name = line_before_cursor.split_whitespace().next();
+
+        if token_start == 0 {
+            return Ok((
+                token_start,
+                crate::command::completion_names()
+                    .iter()
+                    .filter(|name| name.starts_with(partial))
+                    .map(|name| (*name).to_owned())
+                    .collect(),
+            ));
+        }
+        if matches!(command_name, Some("help" | "lls" | "lcd")) {
+            let (start, candidates) = self.filename_completer.complete(line, position, context)?;
+            return Ok((
+                start,
+                candidates
+                    .into_iter()
+                    .map(|candidate| candidate.replacement)
+                    .collect(),
+            ));
+        }
+        if !matches!(
+            command_name,
+            Some(
+                "cd" | "ls"
+                    | "get"
+                    | "resumeget"
+                    | "mget"
+                    | "delete"
+                    | "rmcol"
+                    | "copy"
+                    | "move"
+                    | "rename"
+                    | "cat"
+                    | "less"
+            )
+        ) {
+            return Ok((token_start, Vec::new()));
+        }
+
+        let remote_candidates = self
+            .remote_candidates
+            .lock()
+            .map_err(|error| ReadlineError::Io(io::Error::other(error.to_string())))?;
+        Ok((
+            token_start,
+            remote_candidates
+                .iter()
+                .filter(|candidate| {
+                    candidate.starts_with(partial)
+                        && candidate.as_str() != partial
+                        && (candidate.as_str() != "../" || partial.starts_with("../"))
+                })
+                .cloned()
+                .collect(),
+        ))
+    }
+}
+
+#[cfg(feature = "readline")]
+impl Hinter for CompletionHelper {
+    type Hint = String;
+
+    fn hint(&self, _line: &str, _position: usize, _context: &Context<'_>) -> Option<Self::Hint> {
+        None
+    }
+}
+
+#[cfg(feature = "readline")]
+impl Highlighter for CompletionHelper {}
+
+#[cfg(feature = "readline")]
+impl Validator for CompletionHelper {}
+
+#[cfg(feature = "readline")]
+impl Helper for CompletionHelper {}
 
 #[derive(Debug)]
 #[non_exhaustive]
@@ -110,15 +245,27 @@ impl Terminal {
     pub fn new() -> Result<Self, TerminalError> {
         #[cfg(feature = "readline")]
         {
-            let editor = DefaultEditor::new().map_err(readline_error)?;
-            Ok(Self { editor })
+            let remote_candidates = Arc::new(Mutex::new(Vec::new()));
+            let config = Config::builder()
+                .completion_type(CompletionType::List)
+                .build();
+            let mut editor = Editor::<CompletionHelper, DefaultHistory>::with_config(config)
+                .map_err(readline_error)?;
+            editor.set_helper(Some(CompletionHelper::new(remote_candidates.clone())));
+            Ok(Self {
+                editor,
+                suppress_sigint: Arc::new(AtomicBool::new(false)),
+                remote_candidates,
+            })
         }
 
         #[cfg(all(not(feature = "readline"), unix))]
         {
+            let suppress_sigint = Arc::new(AtomicBool::new(false));
             Ok(Self {
-                input_events: spawn_plain_input()?,
+                input_events: spawn_plain_input(suppress_sigint.clone())?,
                 pending_input_lines: VecDeque::new(),
+                suppress_sigint,
             })
         }
 
@@ -126,7 +273,20 @@ impl Terminal {
         {
             Ok(Self {
                 pending_input_lines: VecDeque::new(),
+                suppress_sigint: Arc::new(AtomicBool::new(false)),
             })
+        }
+    }
+
+    #[doc = "Suppresses or restores terminal Ctrl-C events."]
+    pub fn suppress_sigint(&self, suppress: bool) {
+        self.suppress_sigint.store(suppress, Ordering::Relaxed);
+    }
+
+    #[cfg(feature = "readline")]
+    pub fn set_remote_completions(&self, candidates: Vec<String>) {
+        if let Ok(mut remote_candidates) = self.remote_candidates.lock() {
+            *remote_candidates = candidates;
         }
     }
 
@@ -347,6 +507,11 @@ fn read_plain_input() -> Result<Option<String>, TerminalError> {
     }
 }
 
+#[cfg(not(feature = "readline"))]
+fn decode_input_line(input: &[u8]) -> String {
+    trim_line_ending(&String::from_utf8_lossy(input))
+}
+
 fn trim_line_ending(input: &str) -> String {
     input.trim_end_matches(['\r', '\n']).to_owned()
 }
@@ -368,13 +533,18 @@ enum InputEvent {
 }
 
 #[cfg(all(not(feature = "readline"), unix))]
-fn spawn_plain_input() -> Result<Receiver<InputEvent>, TerminalError> {
+fn spawn_plain_input(
+    suppress_sigint: Arc<AtomicBool>,
+) -> Result<Receiver<InputEvent>, TerminalError> {
     let (sender, receiver) = mpsc::channel();
     let signals = Signals::new(TERMINAL_SIGNALS).map_err(TerminalError::Io)?;
     let signal_sender = sender.clone();
     spawn_detached("cadaver-signals", move || {
         let mut signals = signals;
         for signal in signals.forever() {
+            if signal == SIGINT && suppress_sigint.load(Ordering::Relaxed) {
+                continue;
+            }
             if signal_sender.send(InputEvent::Signal(signal)).is_err() {
                 break;
             }
@@ -387,8 +557,8 @@ fn spawn_plain_input() -> Result<Receiver<InputEvent>, TerminalError> {
         let stdin = io::stdin();
         let mut input = stdin.lock();
         loop {
-            let mut line = String::new();
-            match input.read_line(&mut line) {
+            let mut line = Vec::new();
+            match input.read_until(b'\n', &mut line) {
                 Ok(0) => {
                     if input_sender.send(InputEvent::Eof).is_err() {
                         return;
@@ -398,7 +568,7 @@ fn spawn_plain_input() -> Result<Receiver<InputEvent>, TerminalError> {
                     }
                 }
                 Ok(_) => {
-                    let line = trim_line_ending(&line);
+                    let line = decode_input_line(&line);
                     if input_sender.send(InputEvent::Line(line)).is_err() {
                         break;
                     }
@@ -426,4 +596,14 @@ fn spawn_detached(
         .map_err(TerminalError::Io)?;
     drop(handle);
     Ok(())
+}
+
+#[cfg(all(test, not(feature = "readline")))]
+mod tests {
+    #[test]
+    fn plain_input_replaces_invalid_utf8_sequences() {
+        let line = super::decode_input_line(b"propget invalid-\xff\n");
+
+        assert_eq!(line, "propget invalid-\u{fffd}");
+    }
 }

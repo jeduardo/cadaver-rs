@@ -7,9 +7,15 @@ const PATH_SEGMENT_ENCODE_SET: &AsciiSet = &CONTROLS
     .add(b' ')
     .add(b'"')
     .add(b'#')
+    .add(b'%')
     .add(b'<')
     .add(b'>')
     .add(b'?')
+    .add(b'[')
+    .add(b'\\')
+    .add(b']')
+    .add(b'^')
+    .add(b'|')
     .add(b'`')
     .add(b'{')
     .add(b'}');
@@ -39,6 +45,14 @@ impl Display for PathError {
 }
 
 impl Error for PathError {}
+
+/// Decodes one escaped URI path or segment for local display.
+#[must_use]
+pub fn native_path_from_uri(uri_path: &str) -> String {
+    percent_encoding::percent_decode_str(uri_path)
+        .decode_utf8_lossy()
+        .into_owned()
+}
 
 /// Resolves a native path against the active collection and escapes its parts.
 #[doc = "# Errors\nReturns `PathError` when the current path is not absolute."]

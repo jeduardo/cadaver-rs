@@ -5,6 +5,7 @@ use std::{
     io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
+    sync::{Arc, atomic::AtomicBool},
 };
 
 #[cfg(unix)]
@@ -18,7 +19,8 @@ use crate::{
     command::{self, CommandInvocation},
     config::{Config, ConfigEnvironment, OptionResponse},
     dav::{
-        path::{PathKind, resolve_remote_path},
+        glob,
+        path::{PathKind, native_path_from_uri, resolve_remote_path},
         resources, transfer,
     },
     output,
@@ -221,9 +223,12 @@ impl App {
                 if let Some(session) = &mut self.session {
                     session.logout();
                 }
+                #[cfg(feature = "readline")]
+                self.terminal.set_remote_completions(Vec::new());
                 Ok(LoopOutcome::Continue)
             }
-            "pwd" | "cd" | "ls" | "get" | "open" => {
+            "pwd" | "cd" | "ls" | "get" | "open" | "mkcol" | "delete" | "rmcol" | "copy"
+            | "move" | "rename" | "cat" | "less" | "mget" => {
                 self.execute_remote_command(canonical_name, arguments)
             }
             "set" | "unset" | "describe" => self.execute_option(canonical_name, arguments),
@@ -236,13 +241,7 @@ impl App {
                 Ok(LoopOutcome::Continue)
             }
             "echo" => {
-                let mut text = String::new();
-                for argument in arguments {
-                    text.push_str(argument);
-                    text.push(' ');
-                }
-                text.push('\n');
-                write_stdout(&text)?;
+                self.execute_echo(arguments)?;
                 Ok(LoopOutcome::Continue)
             }
             "lls" => {
@@ -281,12 +280,16 @@ impl App {
             }
             "cd" => {
                 let session = self.session.as_mut().ok_or_else(connection_unavailable)?;
-                if let Err(error) = resources::change_directory(
+                let result = resources::change_directory(
                     session,
                     arguments.first().map_or("", String::as_str),
                     &mut self.terminal,
-                ) {
+                );
+                if let Err(error) = result {
                     write_stdout(&format!("{error}\n"))?;
+                } else {
+                    #[cfg(feature = "readline")]
+                    self.refresh_remote_completions();
                 }
             }
             "ls" => {
@@ -300,13 +303,23 @@ impl App {
                         let text = output::collection_listing_text(&listing);
                         write_stdout(&text)?;
                     }
+                    Err(resources::ResourceError::HttpStatus { status, path }) => {
+                        let display_path = native_uri_path(&path);
+                        let reason = reqwest::StatusCode::from_u16(status)
+                            .ok()
+                            .and_then(|status| status.canonical_reason())
+                            .unwrap_or("Unknown status");
+                        write_stdout(&format!(
+                            "Listing collection `{display_path}': failed:\n{status} {reason}\n"
+                        ))?;
+                    }
                     Err(error) => write_stdout(&format!("{error}\n"))?,
                 }
             }
             "get" => {
                 if let Some(remote_path) = arguments.first() {
                     let local_path = arguments.get(1).map(String::as_str);
-                    self.download_remote_file(remote_path, local_path)?;
+                    self.download_remote_file(remote_path, local_path, true, false)?;
                 }
             }
             "open" => {
@@ -314,6 +327,21 @@ impl App {
                     self.open_url(url)?;
                 }
             }
+            "mkcol" | "delete" | "rmcol" => {
+                self.execute_collection_commands(name, arguments)?;
+            }
+            "copy" | "move" => {
+                self.execute_copy_move(name, arguments)?;
+            }
+            "rename" => {
+                self.execute_rename(arguments)?;
+            }
+            "cat" | "less" => {
+                if let Some(remote_path) = arguments.first() {
+                    self.display_remote_content(name, remote_path)?;
+                }
+            }
+            "mget" => self.execute_mget(arguments)?,
             _ => {}
         }
         Ok(LoopOutcome::Continue)
@@ -352,6 +380,8 @@ impl App {
         &mut self,
         remote_path: &str,
         requested_local_path: Option<&str>,
+        show_progress: bool,
+        show_error_progress: bool,
     ) -> io::Result<()> {
         let Some(session) = self.session.as_ref() else {
             return Err(io::Error::other("connection is unavailable"));
@@ -387,7 +417,7 @@ impl App {
         message.push_str(&display_remote_path);
         message.push_str("' to `");
         message.push_str(&display_local_name);
-        message.push_str("': [.] ");
+        message.push_str(if show_progress { "': [.] " } else { "':\n" });
         write_stdout(&message)?;
 
         let Some(session) = self.session.as_mut() else {
@@ -396,12 +426,464 @@ impl App {
         let terminal = &mut self.terminal;
         let result = transfer::download(session, &uri_path, &local_path, terminal);
         match result {
-            Ok(summary) if summary.authentication_retries > 0 => {
+            Ok(summary) if summary.authentication_retries > 0 && show_progress => {
                 write_stdout("Retrying [.. succeeded.\n")
             }
-            Ok(_) => write_stdout("[.. succeeded.\n"),
-            Err(error) => write_stdout(&format!("failed:\n{error}\n")),
+            Ok(summary) if summary.authentication_retries > 0 => {
+                write_stdout("Retrying succeeded.\n")
+            }
+            Ok(_) if show_progress => write_stdout("[.. succeeded.\n"),
+            Ok(_) => write_stdout(" succeeded.\n"),
+            Err(transfer::TransferError::HttpStatus {
+                status,
+                response_size,
+                ..
+            }) => {
+                if show_error_progress && response_size > 0 {
+                    write_stdout(&failed_transfer_progress(response_size))?;
+                }
+                let reason = reqwest::StatusCode::from_u16(status)
+                    .ok()
+                    .and_then(|status| status.canonical_reason())
+                    .unwrap_or("Unknown status");
+                let prefix = if show_progress { "failed:" } else { " failed:" };
+                write_stdout(&format!("{prefix}\n{status} {reason}\n"))
+            }
+            Err(transfer::TransferError::Session(
+                SessionError::AuthenticationRejected { .. }
+                | SessionError::AuthenticationAborted { .. },
+            )) => write_stdout("authentication failed.\n"),
+            Err(error) => {
+                let prefix = if show_progress { "failed:" } else { " failed:" };
+                write_stdout(&format!("{prefix}\n{error}\n"))
+            }
         }
+    }
+
+    fn execute_collection_commands(&mut self, name: &str, arguments: &[String]) -> io::Result<()> {
+        let Some(session) = &mut self.session else {
+            return Err(connection_unavailable());
+        };
+        let current_path = session.current_path().to_owned();
+        let terminal = &mut self.terminal;
+
+        for argument in arguments {
+            let uri_path = match resolve_remote_path(&current_path, argument, PathKind::Resource) {
+                Ok(path) => path,
+                Err(error) => {
+                    write_stdout(&format!("{error}\n"))?;
+                    continue;
+                }
+            };
+            let resource = if name == "mkcol" {
+                None
+            } else {
+                match resources::inspect_resource(session, &uri_path, terminal) {
+                    Ok(resource) => resource,
+                    Err(error) => {
+                        write_stdout(&format!("{error}\n"))?;
+                        continue;
+                    }
+                }
+            };
+            let resource_is_collection = resource
+                .as_ref()
+                .is_some_and(|resource| resource.is_collection);
+            let operation_path = resource
+                .as_ref()
+                .filter(|resource| resource.is_collection)
+                .map_or(uri_path.as_str(), |resource| resource.href.as_str());
+            let (verb, result) = match name {
+                "mkcol" => (
+                    "Creating",
+                    resources::make_collection(session, &uri_path, terminal),
+                ),
+                "delete" if resource_is_collection => {
+                    let display_path = native_uri_path(operation_path);
+                    let display_argument = output::escape_terminal_controls(argument);
+                    write_stdout(&format!(
+                        "Deleting `{display_path}': is a collection resource.\n\
+                         The `rm' command cannot be used to delete a collection.\n\
+                         Use `rmcol {display_argument}' to delete this collection and ALL its contents.\n"
+                    ))?;
+                    continue;
+                }
+                "delete" => (
+                    "Deleting",
+                    resources::delete_resource(session, operation_path, terminal),
+                ),
+                "rmcol" if !resource_is_collection => {
+                    let display_path = native_uri_path(&uri_path);
+                    let display_argument = output::escape_terminal_controls(argument);
+                    write_stdout(&format!(
+                        "Deleting collection `{display_path}': is not a collection.\n\
+                         The `rmcol' command can only be used to delete collections.\n\
+                         Use `rm {display_argument}' to delete this resource.\n"
+                    ))?;
+                    continue;
+                }
+                "rmcol" => (
+                    "Deleting collection",
+                    resources::delete_resource(session, operation_path, terminal),
+                ),
+                _ => continue,
+            };
+            let display_path = if name == "mkcol" {
+                output::escape_terminal_controls(argument)
+            } else {
+                native_uri_path(operation_path)
+            };
+            write_single_operation(verb, &display_path, result)?;
+        }
+        Ok(())
+    }
+
+    fn execute_copy_move(&mut self, name: &str, arguments: &[String]) -> io::Result<()> {
+        let Some(session) = &mut self.session else {
+            return Err(connection_unavailable());
+        };
+        let Some((destination_argument, source_arguments)) = arguments.split_last() else {
+            return Ok(());
+        };
+        let current_path = session.current_path().to_owned();
+        let destination_path =
+            match resolve_remote_path(&current_path, destination_argument, PathKind::Resource) {
+                Ok(path) => path,
+                Err(error) => {
+                    write_stdout(&format!("{error}\n"))?;
+                    return Ok(());
+                }
+            };
+        let terminal = &mut self.terminal;
+        let destination_info =
+            match resources::inspect_resource(session, &destination_path, terminal) {
+                Ok(resource) => resource,
+                Err(error) => {
+                    write_stdout(&format!("{error}\n"))?;
+                    return Ok(());
+                }
+            };
+        let destination_is_collection = destination_info
+            .as_ref()
+            .is_some_and(|resource| resource.is_collection);
+        let destination_uri = destination_info
+            .as_ref()
+            .filter(|resource| resource.is_collection)
+            .map_or(destination_path, |resource| resource.href.clone());
+        let mut operations = Vec::new();
+
+        for source_argument in source_arguments {
+            let source_path =
+                match resolve_remote_path(&current_path, source_argument, PathKind::Resource) {
+                    Ok(path) => path,
+                    Err(error) => {
+                        write_stdout(&format!("{error}\n"))?;
+                        return Ok(());
+                    }
+                };
+            let source_info = match resources::inspect_resource(session, &source_path, terminal) {
+                Ok(resource) => resource,
+                Err(error) => {
+                    write_stdout(&format!("{error}\n"))?;
+                    return Ok(());
+                }
+            };
+            let source_is_collection = source_info
+                .as_ref()
+                .is_some_and(|resource| resource.is_collection);
+            let source_uri = source_info
+                .as_ref()
+                .filter(|resource| resource.is_collection)
+                .map_or(source_path, |resource| resource.href.clone());
+            if source_uri == "/" {
+                write_stdout(&format!("Error: Refusing to {name} the server root '/'\n"))?;
+                return Ok(());
+            }
+            if source_is_collection && !destination_is_collection {
+                let source_display = output::escape_terminal_controls(&source_uri);
+                let destination_display = output::escape_terminal_controls(&destination_uri);
+                write_stdout(&format!(
+                    "Error: Refusing to {name} collection '{source_display}' to non-collection '{destination_display}'\n"
+                ))?;
+                return Ok(());
+            }
+            let target_uri = if destination_is_collection {
+                let basename = source_uri
+                    .trim_end_matches('/')
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("");
+                format!("{}{basename}", ensure_trailing_slash(&destination_uri))
+            } else {
+                destination_uri.clone()
+            };
+            operations.push((source_uri, target_uri));
+        }
+
+        let overwrite = self.config.overwrite_enabled();
+        let verb = if name == "copy" { "Copying" } else { "Moving" };
+        for (source, destination) in operations {
+            let result = if name == "copy" {
+                resources::copy_resource(session, &source, &destination, overwrite, terminal)
+            } else {
+                resources::move_resource(session, &source, &destination, overwrite, terminal)
+            };
+            write_pair_operation(verb, &source, &destination, result)?;
+        }
+        Ok(())
+    }
+
+    fn execute_rename(&mut self, arguments: &[String]) -> io::Result<()> {
+        let Some(session) = &mut self.session else {
+            return Err(connection_unavailable());
+        };
+        let (Some(source_argument), Some(destination_argument)) =
+            (arguments.first(), arguments.get(1))
+        else {
+            return Ok(());
+        };
+        let current_path = session.current_path().to_owned();
+        let source_path =
+            match resolve_remote_path(&current_path, source_argument, PathKind::Resource) {
+                Ok(path) => path,
+                Err(error) => {
+                    write_stdout(&format!("{error}\n"))?;
+                    return Ok(());
+                }
+            };
+        let terminal = &mut self.terminal;
+        let source_info = match resources::inspect_resource(session, &source_path, terminal) {
+            Ok(resource) => resource,
+            Err(error) => {
+                write_stdout(&format!("{error}\n"))?;
+                return Ok(());
+            }
+        };
+        let source_is_collection = source_info
+            .as_ref()
+            .is_some_and(|resource| resource.is_collection);
+        let source_uri = source_info
+            .as_ref()
+            .filter(|resource| resource.is_collection)
+            .map_or(source_path, |resource| resource.href.clone());
+        let destination_uri =
+            match resolve_remote_path(&current_path, destination_argument, PathKind::Resource) {
+                Ok(path) => path,
+                Err(error) => {
+                    write_stdout(&format!("{error}\n"))?;
+                    return Ok(());
+                }
+            };
+        if !source_is_collection && destination_uri.ends_with('/') {
+            let source_display = native_uri_path(&source_uri);
+            let destination_display = native_uri_path(&destination_uri);
+            write_stdout(&format!(
+                "Renaming `{source_display}' to `{destination_display}': failed, source path is not a collection.\n"
+            ))?;
+            return Ok(());
+        }
+        let result =
+            resources::move_resource(session, &source_uri, &destination_uri, false, terminal);
+        write_pair_operation("Renaming", &source_uri, &destination_uri, result)
+    }
+
+    fn execute_echo(&mut self, arguments: &[String]) -> io::Result<()> {
+        let mut text = String::new();
+        for argument in arguments {
+            let (expanded_arguments, _authentication_failed, _expansion_error) =
+                self.expand_remote_argument(argument)?;
+            for expanded_argument in expanded_arguments {
+                text.push_str(&expanded_argument);
+                text.push(' ');
+            }
+        }
+        text.push('\n');
+        write_stdout(&text)
+    }
+
+    fn execute_mget(&mut self, arguments: &[String]) -> io::Result<()> {
+        for argument in arguments {
+            let is_glob_pattern = has_glob_pattern(argument);
+            let (expanded_paths, authentication_failed, expansion_error) =
+                self.expand_remote_argument(argument)?;
+            for remote_path in expanded_paths {
+                if remote_path.ends_with('/') {
+                    let display_path = output::escape_terminal_controls(&remote_path);
+                    let display_path = if is_glob_pattern {
+                        format!("{display_path}/")
+                    } else {
+                        display_path
+                    };
+                    write_stdout(&format!(
+                        "Downloading `{display_path}' to `': failed:\nNo such file or directory\n"
+                    ))?;
+                } else {
+                    self.download_remote_file(
+                        &remote_path,
+                        None,
+                        authentication_failed,
+                        expansion_error,
+                    )?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn expand_remote_argument(&mut self, pattern: &str) -> io::Result<(Vec<String>, bool, bool)> {
+        if !has_glob_pattern(pattern) || self.session.is_none() {
+            return Ok((vec![pattern.to_owned()], false, false));
+        }
+
+        let signal_id = signal_hook::flag::register(
+            signal_hook::consts::SIGINT,
+            Arc::new(AtomicBool::new(false)),
+        )
+        .map_err(io::Error::other)?;
+        self.terminal.suppress_sigint(true);
+        let marker_result =
+            output::write_stdout("[Matching... ").and_then(|()| io::stdout().flush());
+        if let Err(error) = marker_result {
+            self.terminal.suppress_sigint(false);
+            signal_hook::low_level::unregister(signal_id);
+            return Err(error);
+        }
+        let Some(session) = &mut self.session else {
+            self.terminal.suppress_sigint(false);
+            signal_hook::low_level::unregister(signal_id);
+            return Ok((vec![pattern.to_owned()], false, false));
+        };
+        let expansion = glob::expand_remote_glob(session, pattern, &mut self.terminal);
+        self.terminal.suppress_sigint(false);
+        signal_hook::low_level::unregister(signal_id);
+
+        let matching_message = match expansion.error.as_deref() {
+            Some(error) => format!("{error}\n no matches.]\n"),
+            None if expansion.matches.is_empty() => "no matches.]\n".to_owned(),
+            None if expansion.matches.len() == 1 => "1 match.]\n".to_owned(),
+            None => format!("{} matches.]\n", expansion.matches.len()),
+        };
+        write_stdout(&matching_message)?;
+        let authentication_failed = expansion
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("Permission denied"));
+        let expansion_error = expansion.error.is_some() && !authentication_failed;
+        if expansion.matches.is_empty() {
+            Ok((
+                vec![pattern.to_owned()],
+                authentication_failed,
+                expansion_error,
+            ))
+        } else {
+            Ok((expansion.matches, false, false))
+        }
+    }
+
+    #[cfg(feature = "readline")]
+    fn refresh_remote_completions(&mut self) {
+        let Some(session) = &mut self.session else {
+            self.terminal.set_remote_completions(Vec::new());
+            return;
+        };
+        let current_path = session.current_path().to_owned();
+        let terminal = &mut self.terminal;
+        let mut candidates = Vec::new();
+        if current_path != "/" {
+            candidates.push("../".to_owned());
+        }
+        if let Ok(listing) = resources::list_collection(session, None, terminal) {
+            for resource in listing.resources {
+                let Some(relative_href) = resource.href.strip_prefix(&listing.path) else {
+                    continue;
+                };
+                let encoded_name = relative_href.trim_end_matches('/');
+                if encoded_name.is_empty() || encoded_name.contains('/') {
+                    continue;
+                }
+                let name = native_path_from_uri(encoded_name);
+                let mut candidate = name.clone();
+                if resource.is_collection {
+                    candidate.push('/');
+                }
+                candidates.push(candidate);
+                if !resource.is_collection {
+                    continue;
+                }
+                if let Ok(nested_listing) =
+                    resources::list_collection(session, Some(&name), terminal)
+                {
+                    for nested_resource in nested_listing.resources {
+                        let Some(nested_href) =
+                            nested_resource.href.strip_prefix(&nested_listing.path)
+                        else {
+                            continue;
+                        };
+                        let nested_name = nested_href.trim_end_matches('/');
+                        if nested_name.is_empty() || nested_name.contains('/') {
+                            continue;
+                        }
+                        let nested_name = native_path_from_uri(nested_name);
+                        let mut nested_candidate = format!("{name}/{nested_name}");
+                        if nested_resource.is_collection {
+                            nested_candidate.push('/');
+                        }
+                        candidates.push(nested_candidate);
+                    }
+                }
+            }
+        }
+        self.terminal.set_remote_completions(candidates);
+    }
+
+    fn display_remote_content(&mut self, command: &str, remote_path: &str) -> io::Result<()> {
+        let Some(session) = &mut self.session else {
+            return Err(connection_unavailable());
+        };
+        let uri_path =
+            match resolve_remote_path(session.current_path(), remote_path, PathKind::Resource) {
+                Ok(path) => path,
+                Err(error) => {
+                    write_stdout(&format!("{error}\n"))?;
+                    return Ok(());
+                }
+            };
+        if command == "less" {
+            let display_path = output::escape_terminal_controls(remote_path);
+            write_stdout(&format!("Displaying `{display_path}':\n"))?;
+        }
+        let response = session.request("GET", &uri_path, &[], &mut self.terminal);
+        match response {
+            Ok(response) if (200..300).contains(&response.status) => {
+                if command == "cat" {
+                    io::stdout().write_all(&response.body)?;
+                }
+            }
+            Ok(response) => {
+                let reason = reqwest::StatusCode::from_u16(response.status)
+                    .ok()
+                    .and_then(|status| status.canonical_reason())
+                    .unwrap_or("Unknown status");
+                if command == "less" {
+                    write_stdout(&format!(" failed:\n{} {reason}\n", response.status))?;
+                } else {
+                    let display_path = output::escape_terminal_controls(remote_path);
+                    write_stdout(&format!(
+                        "Fetching `{display_path}': failed:\n{} {reason}\n",
+                        response.status
+                    ))?;
+                }
+            }
+            Err(error) => {
+                if command == "less" {
+                    write_stdout(&format!(" failed:\n{error}\n"))?;
+                } else {
+                    let display_path = output::escape_terminal_controls(remote_path);
+                    write_stdout(&format!("Fetching `{display_path}': failed:\n{error}\n"))?;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn open_url(&mut self, url: &str) -> io::Result<()> {
@@ -412,7 +894,11 @@ impl App {
         self.close_connection()?;
         let connection_options = self.config.connection_options(url.to_owned());
         match DavSession::connect(&connection_options, &mut self.terminal) {
-            Ok(session) => self.session = Some(session),
+            Ok(session) => {
+                self.session = Some(session);
+                #[cfg(feature = "readline")]
+                self.refresh_remote_completions();
+            }
             Err(error) => Self::print_session_error(&error)?,
         }
         Ok(())
@@ -493,6 +979,68 @@ impl App {
             Ok(path) => write_stdout(&format!("Local directory: {}\n", path.display())),
             Err(error) => write_stdout(&format!("Could not determine local directory: {error}\n")),
         }
+    }
+}
+
+fn failed_transfer_progress(response_size: u64) -> String {
+    let empty_bar = " ".repeat(30);
+    let complete_bar = format!("{}>", "=".repeat(29));
+    format!(
+        "\rProgress: [{empty_bar}]   0.0% of {response_size} bytes\r\
+         Progress: [{complete_bar}] 100.0% of {response_size} bytes"
+    )
+}
+
+fn has_glob_pattern(value: &str) -> bool {
+    value
+        .chars()
+        .any(|character| matches!(character, '*' | '?' | '['))
+}
+
+fn write_single_operation(
+    verb: &str,
+    display_path: &str,
+    result: Result<(), resources::ResourceError>,
+) -> io::Result<()> {
+    write_stdout(&format!("{verb} `{display_path}': "))?;
+    write_operation_result(result)
+}
+
+fn write_pair_operation(
+    verb: &str,
+    source: &str,
+    destination: &str,
+    result: Result<(), resources::ResourceError>,
+) -> io::Result<()> {
+    let source = native_uri_path(source);
+    let destination = native_uri_path(destination);
+    write_stdout(&format!("{verb} `{source}' to `{destination}': "))?;
+    write_operation_result(result)
+}
+
+fn write_operation_result(result: Result<(), resources::ResourceError>) -> io::Result<()> {
+    match result {
+        Ok(()) => write_stdout("succeeded.\n"),
+        Err(resources::ResourceError::OperationStatus(status)) => {
+            let reason = reqwest::StatusCode::from_u16(status)
+                .ok()
+                .and_then(|status| status.canonical_reason())
+                .unwrap_or("Unknown status");
+            write_stdout(&format!("failed:\n{status} {reason}\n"))
+        }
+        Err(error) => write_stdout(&format!("failed:\n{error}\n")),
+    }
+}
+
+fn native_uri_path(uri_path: &str) -> String {
+    output::escape_terminal_controls(&native_path_from_uri(uri_path))
+}
+
+fn ensure_trailing_slash(path: &str) -> String {
+    if path.ends_with('/') {
+        path.to_owned()
+    } else {
+        format!("{path}/")
     }
 }
 
