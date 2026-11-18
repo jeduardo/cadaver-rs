@@ -30,10 +30,18 @@ features = ["std", "termios"]
 [dependencies.openssl]
 version = "=0.10.82"
 
+[dependencies.percent-encoding]
+version = "=2.3.2"
+
 [dependencies.reqwest]
 version = "=0.13.5"
 default-features = false
 features = ["blocking", "rustls-no-provider", "system-proxy"]
+
+[dependencies.roxmltree]
+version = "=0.21.2"
+default-features = false
+features = ["std"]
 
 [dependencies.rustls]
 version = "=0.23.46"
@@ -42,6 +50,11 @@ features = ["ring", "std", "tls12"]
 
 [dependencies.rustls-platform-verifier]
 version = "=0.7.1"
+
+[dependencies.time]
+version = "=0.3.55"
+default-features = false
+features = ["formatting", "parsing", "std"]
 
 [lints.rust]
 warnings = "deny"

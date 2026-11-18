@@ -204,20 +204,41 @@ fn required_value(arguments: &mut VecDeque<OsString>) -> Result<OsString, CliErr
 
 fn parse_proxy(value: OsString) -> Result<ProxyOptions, CliError> {
     let value = value.into_string().map_err(CliError::NonUnicodeArgument)?;
+    let (host, port) = if let Some(address) = value.strip_prefix('[') {
+        let Some((host, suffix)) = address.split_once(']') else {
+            return Err(CliError::InvalidOption);
+        };
+        if host.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err(CliError::InvalidOption);
+        }
+        let port = match suffix {
+            "" => None,
+            suffix => {
+                let port = suffix.strip_prefix(':').ok_or(CliError::InvalidOption)?;
+                parse_proxy_port(port)?
+            }
+        };
+        (host.to_owned(), port)
+    } else if value.parse::<std::net::Ipv6Addr>().is_ok() {
+        (value, None)
+    } else if let Some((host, port)) = value.split_once(':') {
+        (host.to_owned(), parse_proxy_port(port)?)
+    } else {
+        (value, None)
+    };
+    if host.is_empty() {
+        return Err(CliError::InvalidOption);
+    }
+    Ok(ProxyOptions { host, port })
+}
 
-    match value.split_once(':') {
-        Some((host, port)) => Ok(ProxyOptions {
-            host: host.to_owned(),
-            port: if port.is_empty() {
-                None
-            } else {
-                Some(port.to_owned())
-            },
-        }),
-        None => Ok(ProxyOptions {
-            host: value,
-            port: None,
-        }),
+fn parse_proxy_port(port: &str) -> Result<Option<String>, CliError> {
+    if port.is_empty() {
+        return Ok(None);
+    }
+    match port.parse::<u16>() {
+        Ok(parsed_port) if parsed_port > 0 => Ok(Some(port.to_owned())),
+        _ => Err(CliError::InvalidOption),
     }
 }
 

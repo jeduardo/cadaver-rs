@@ -10,10 +10,17 @@ use std::{
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
 
+use percent_encoding::percent_decode_str;
+use reqwest::Url;
+
 use crate::{
     cli::{self, CliAction, CliError},
     command::{self, CommandInvocation},
     config::{Config, ConfigEnvironment, OptionResponse},
+    dav::{
+        path::{PathKind, resolve_remote_path},
+        resources, transfer,
+    },
     output,
     session::{DavSession, SessionError},
     terminal::{Terminal, TerminalError},
@@ -54,8 +61,12 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     };
 
     match options.action {
-        CliAction::Help => return display(output::HELP_TEXT, CONTRACT_FAILURE_STATUS),
-        CliAction::Version => return display(output::VERSION_TEXT, CONTRACT_FAILURE_STATUS),
+        CliAction::Help => {
+            return display(output::HELP_TEXT, CONTRACT_FAILURE_STATUS);
+        }
+        CliAction::Version => {
+            return display(output::VERSION_TEXT, CONTRACT_FAILURE_STATUS);
+        }
         CliAction::Run => {}
     }
 
@@ -138,11 +149,10 @@ impl App {
 
     fn command_loop(&mut self) -> io::Result<ExitCode> {
         loop {
-            let prompt = self
-                .session
-                .as_ref()
-                .map(DavSession::prompt)
-                .unwrap_or_else(|| DISCONNECTED_PROMPT.to_owned());
+            let prompt = match self.session.as_ref() {
+                Some(session) => session.prompt(),
+                None => DISCONNECTED_PROMPT.to_owned(),
+            };
             match self.terminal.read_line(&prompt) {
                 Ok(Some(line)) => {
                     if self.execute_line(&line)? == LoopOutcome::Quit {
@@ -213,37 +223,10 @@ impl App {
                 }
                 Ok(LoopOutcome::Continue)
             }
-            "open" => {
-                if let Some(url) = arguments.first() {
-                    self.open_url(url)?;
-                }
-                Ok(LoopOutcome::Continue)
+            "pwd" | "cd" | "ls" | "get" | "open" => {
+                self.execute_remote_command(canonical_name, arguments)
             }
-            "set" => {
-                if let Some(option) = arguments.first() {
-                    let value = arguments.get(1).map(String::as_str);
-                    let response = self.config.set_option(option, value);
-                    Self::print_option_response(response)?;
-                } else {
-                    write_stdout(&self.config.options_text())?;
-                }
-                Ok(LoopOutcome::Continue)
-            }
-            "unset" => {
-                if let Some(option) = arguments.first() {
-                    let value = arguments.get(1).map(String::as_str);
-                    let response = self.config.unset_option(option, value);
-                    Self::print_option_response(response)?;
-                }
-                Ok(LoopOutcome::Continue)
-            }
-            "describe" => {
-                if let Some(option) = arguments.first() {
-                    let response = self.config.describe_option(option);
-                    Self::print_option_response(response)?;
-                }
-                Ok(LoopOutcome::Continue)
-            }
+            "set" | "unset" | "describe" => self.execute_option(canonical_name, arguments),
             "help" => {
                 Self::print_help(arguments.first().map(String::as_str))?;
                 Ok(LoopOutcome::Continue)
@@ -278,6 +261,149 @@ impl App {
         }
     }
 
+    fn execute_remote_command(
+        &mut self,
+        name: &str,
+        arguments: &[String],
+    ) -> io::Result<LoopOutcome> {
+        match name {
+            "pwd" => {
+                let session = self.session.as_ref().ok_or_else(connection_unavailable)?;
+                match session.current_url() {
+                    Ok(url) => {
+                        let mut message = String::from("Current collection is `");
+                        message.push_str(&url);
+                        message.push_str("'.\n");
+                        write_stdout(&message)?;
+                    }
+                    Err(error) => Self::print_session_error(&error)?,
+                }
+            }
+            "cd" => {
+                let session = self.session.as_mut().ok_or_else(connection_unavailable)?;
+                if let Err(error) = resources::change_directory(
+                    session,
+                    arguments.first().map_or("", String::as_str),
+                    &mut self.terminal,
+                ) {
+                    write_stdout(&format!("{error}\n"))?;
+                }
+            }
+            "ls" => {
+                let session = self.session.as_mut().ok_or_else(connection_unavailable)?;
+                match resources::list_collection(
+                    session,
+                    arguments.first().map(String::as_str),
+                    &mut self.terminal,
+                ) {
+                    Ok(listing) => {
+                        let text = output::collection_listing_text(&listing);
+                        write_stdout(&text)?;
+                    }
+                    Err(error) => write_stdout(&format!("{error}\n"))?,
+                }
+            }
+            "get" => {
+                if let Some(remote_path) = arguments.first() {
+                    let local_path = arguments.get(1).map(String::as_str);
+                    self.download_remote_file(remote_path, local_path)?;
+                }
+            }
+            "open" => {
+                if let Some(url) = arguments.first() {
+                    self.open_url(url)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(LoopOutcome::Continue)
+    }
+
+    fn execute_option(&mut self, name: &str, arguments: &[String]) -> io::Result<LoopOutcome> {
+        match name {
+            "set" => {
+                if let Some(option) = arguments.first() {
+                    let value = arguments.get(1).map(String::as_str);
+                    let response = self.config.set_option(option, value);
+                    Self::print_option_response(response)?;
+                } else {
+                    write_stdout(&self.config.options_text())?;
+                }
+            }
+            "unset" => {
+                if let Some(option) = arguments.first() {
+                    let value = arguments.get(1).map(String::as_str);
+                    let response = self.config.unset_option(option, value);
+                    Self::print_option_response(response)?;
+                }
+            }
+            "describe" => {
+                if let Some(option) = arguments.first() {
+                    let response = self.config.describe_option(option);
+                    Self::print_option_response(response)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(LoopOutcome::Continue)
+    }
+
+    fn download_remote_file(
+        &mut self,
+        remote_path: &str,
+        requested_local_path: Option<&str>,
+    ) -> io::Result<()> {
+        let Some(session) = self.session.as_ref() else {
+            return Err(io::Error::other("connection is unavailable"));
+        };
+        let current_path = session.current_path();
+        let resolved_path = resolve_remote_path(current_path, remote_path, PathKind::Resource);
+        let uri_path = match resolved_path {
+            Ok(path) => path,
+            Err(error) => {
+                write_stdout(&format!("{error}\n"))?;
+                return Ok(());
+            }
+        };
+        let local_name = match requested_local_path {
+            Some(path) => path.to_owned(),
+            None => match local_name_from_uri(&uri_path) {
+                Ok(Some(path)) => path,
+                Ok(None) => {
+                    write_stdout("Could not determine local filename.\n")?;
+                    return Ok(());
+                }
+                Err(error) => {
+                    let message = format!("Could not decode remote filename: {error}\n");
+                    write_stdout(&message)?;
+                    return Ok(());
+                }
+            },
+        };
+        let local_path = PathBuf::from(&local_name);
+        let display_remote_path = output::escape_terminal_controls(remote_path);
+        let display_local_name = output::escape_terminal_controls(&local_name);
+        let mut message = String::from("Downloading `");
+        message.push_str(&display_remote_path);
+        message.push_str("' to `");
+        message.push_str(&display_local_name);
+        message.push_str("': [.] ");
+        write_stdout(&message)?;
+
+        let Some(session) = self.session.as_mut() else {
+            return Err(io::Error::other("connection is unavailable"));
+        };
+        let terminal = &mut self.terminal;
+        let result = transfer::download(session, &uri_path, &local_path, terminal);
+        match result {
+            Ok(summary) if summary.authentication_retries > 0 => {
+                write_stdout("Retrying [.. succeeded.\n")
+            }
+            Ok(_) => write_stdout("[.. succeeded.\n"),
+            Err(error) => write_stdout(&format!("failed:\n{error}\n")),
+        }
+    }
+
     fn open_url(&mut self, url: &str) -> io::Result<()> {
         if let Some(error) = url_error(url) {
             write_stdout(&error)?;
@@ -287,7 +413,7 @@ impl App {
         let connection_options = self.config.connection_options(url.to_owned());
         match DavSession::connect(&connection_options, &mut self.terminal) {
             Ok(session) => self.session = Some(session),
-            Err(error) => Self::print_session_error(error)?,
+            Err(error) => Self::print_session_error(&error)?,
         }
         Ok(())
     }
@@ -299,7 +425,7 @@ impl App {
         Ok(())
     }
 
-    fn print_session_error(error: SessionError) -> io::Result<()> {
+    fn print_session_error(error: &SessionError) -> io::Result<()> {
         write_stdout(&format!("{error}\n"))
     }
 
@@ -370,6 +496,10 @@ impl App {
     }
 }
 
+fn connection_unavailable() -> io::Error {
+    io::Error::other("connection is unavailable")
+}
+
 fn config_environment(home: PathBuf) -> ConfigEnvironment {
     ConfigEnvironment {
         home,
@@ -377,6 +507,87 @@ fn config_environment(home: PathBuf) -> ConfigEnvironment {
         hostname: env::var("HOSTNAME").ok(),
         utf8_default: locale_uses_utf8(),
     }
+}
+
+#[derive(Debug)]
+enum LocalNameError {
+    InvalidEncoding(std::str::Utf8Error),
+    UnsafeComponent,
+}
+
+type LocalNameResult = Result<Option<String>, LocalNameError>;
+
+impl std::fmt::Display for LocalNameError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidEncoding(error) => write!(formatter, "{error}"),
+            Self::UnsafeComponent => formatter.write_str(concat!(
+                "remote filename is not a safe ",
+                "local path component"
+            )),
+        }
+    }
+}
+
+impl std::error::Error for LocalNameError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::InvalidEncoding(error) => Some(error),
+            Self::UnsafeComponent => None,
+        }
+    }
+}
+
+fn local_name_from_uri(uri_path: &str) -> LocalNameResult {
+    let Some(name) = uri_path.trim_end_matches('/').rsplit('/').next() else {
+        return Ok(None);
+    };
+    if name.is_empty() {
+        return Ok(None);
+    }
+    let name = percent_decode_str(name)
+        .decode_utf8()
+        .map_err(LocalNameError::InvalidEncoding)?
+        .into_owned();
+    let unsafe_component =
+        name.contains('/') || name.contains('\\') || matches!(name.as_str(), "." | "..");
+    if unsafe_component {
+        return Err(LocalNameError::UnsafeComponent);
+    }
+    #[cfg(windows)]
+    if is_windows_unsafe_filename(&name) {
+        return Err(LocalNameError::UnsafeComponent);
+    }
+    Ok(Some(name))
+}
+
+#[cfg(any(windows, test))]
+fn is_windows_unsafe_filename(name: &str) -> bool {
+    if name.contains(':') {
+        return true;
+    }
+    let without_trailing_dots_or_spaces = name.trim_end_matches([' ', '.']);
+    if without_trailing_dots_or_spaces != name {
+        return true;
+    }
+    let base_name = without_trailing_dots_or_spaces
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([' ', '.'])
+        .to_ascii_uppercase();
+    if matches!(
+        base_name.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) {
+        return true;
+    }
+    let reserved_suffixes = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³"];
+    ["COM", "LPT"].into_iter().any(|prefix| {
+        base_name
+            .strip_prefix(prefix)
+            .is_some_and(|suffix| reserved_suffixes.contains(&suffix))
+    })
 }
 
 fn locale_uses_utf8() -> bool {
@@ -818,20 +1029,22 @@ fn argument_error(name: &str, count: usize, spec: CommandSpec) -> Option<String>
 }
 
 fn url_error(url: &str) -> Option<String> {
-    let Some((scheme, remaining)) = url.split_once("://") else {
-        return Some(format!("Could not parse URL `{url}'\n"));
+    let display_url = output::escape_terminal_controls(url);
+    let Ok(parsed) = Url::parse(url) else {
+        return Some(format!("Could not parse URL `{display_url}'\n"));
     };
-    let authority = match remaining.split_once('/') {
-        Some((authority, _)) => authority,
-        None => remaining,
-    };
-    if scheme.is_empty() || authority.is_empty() {
-        return Some(format!("Could not parse URL `{url}'\n"));
+    if parsed.host_str().is_none() {
+        return Some(format!("Could not parse URL `{display_url}'\n"));
     }
-    if authority.contains('@') {
-        return Some(format!("User info must not be used in URL `{url}'\n"));
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Some(format!(
+            "User info must not be used in URL `{display_url}'\n"
+        ));
     }
-    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+    if !matches!(parsed.scheme(), "http" | "https") {
+        let scheme = url
+            .split_once("://")
+            .map_or(parsed.scheme(), |(scheme, _)| scheme);
         return Some(format!("URL scheme '{scheme}' not supported.\n"));
     }
     None
@@ -876,5 +1089,103 @@ fn report_io_error(error: &io::Error) -> ExitCode {
     let mut output = stderr.lock();
     match output.write_all(message.as_bytes()) {
         Ok(()) | Err(_) => ExitCode::FAILURE,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_windows_unsafe_filename, local_name_from_uri, url_error};
+
+    #[test]
+    fn rejects_a_download_name_with_a_decoded_parent_path() {
+        let result = local_name_from_uri("/collection/%2e%2e%2foutside.txt");
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn rejects_a_download_name_with_a_decoded_windows_separator() {
+        let result = local_name_from_uri("/collection/%5c..%5coutside.txt");
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn rejects_encoded_dot_path_components_in_download_names() {
+        assert!(
+            ["/collection/%2e", "/collection/%2e%2e",]
+                .into_iter()
+                .all(|path| local_name_from_uri(path).is_err())
+        );
+    }
+
+    #[test]
+    fn escapes_terminal_controls_in_derived_download_names() {
+        assert!(matches!(
+            local_name_from_uri("/collection/name%1b[31m.txt"),
+            Ok(Some(name))
+                if crate::output::escape_terminal_controls(&name)
+                    == "name\\u{1b}[31m.txt"
+        ));
+    }
+
+    #[test]
+    fn rejects_windows_drive_and_alternate_stream_names() {
+        assert!(is_windows_unsafe_filename("C:outside.txt"));
+        assert!(is_windows_unsafe_filename("file.txt:stream"));
+    }
+
+    #[test]
+    fn rejects_windows_device_names_and_aliases() {
+        for name in ["NUL", "NUL.txt", "aux.log", "COM1", "LPT9", "COM¹.txt"] {
+            assert!(is_windows_unsafe_filename(name));
+        }
+    }
+
+    #[test]
+    fn accepts_ordinary_windows_filename_components() {
+        assert!(!is_windows_unsafe_filename("report.txt"));
+        assert!(!is_windows_unsafe_filename("photo-01.dat"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_windows_unsafe_download_names() {
+        for uri_path in [
+            "/collection/C%3Aoutside.txt",
+            "/collection/NUL.txt",
+            "/collection/report.txt%3Astream",
+        ] {
+            assert!(local_name_from_uri(uri_path).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_a_url_with_an_invalid_port() {
+        assert_eq!(
+            url_error("http://127.0.0.1:99999/"),
+            Some("Could not parse URL `http://127.0.0.1:99999/'\n".to_owned())
+        );
+    }
+
+    #[test]
+    fn url_errors_escape_terminal_controls_and_bidi_markers() {
+        assert!(matches!(
+            url_error("http://user@host/\u{1b}[2J\u{202e}"),
+            Some(message)
+                if !message.as_bytes().contains(&0x1b)
+                    && !message.contains('\u{202e}')
+                    && message.contains(
+                        "http://user@host/\\u{1b}[2J\\u{202e}"
+                    )
+        ));
+    }
+
+    #[test]
+    fn reports_unsupported_url_schemes() {
+        assert_eq!(
+            url_error("ftp://127.0.0.1/"),
+            Some("URL scheme 'ftp' not supported.\n".to_owned())
+        );
     }
 }

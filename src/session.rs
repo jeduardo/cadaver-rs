@@ -1,8 +1,9 @@
 use std::{
     env,
     error::Error,
-    fmt::{self, Display, Formatter},
+    fmt::{self, Display, Formatter, Write as FmtWrite},
     fs,
+    io::Read,
     sync::{
         Arc,
         mpsc::{self, Receiver, Sender, SyncSender},
@@ -29,11 +30,17 @@ use rustls_platform_verifier::Verifier;
 
 use crate::{
     config::ConnectionOptions,
+    output,
     terminal::{CredentialPrompter, TerminalError},
 };
 
 const AUTHENTICATION_RETRIES: usize = 2;
 const DEFAULT_PROXY_PORT: &str = "8080";
+const MAX_RESPONSE_BODY_SIZE: usize = 64 * 1024 * 1024;
+#[cfg(feature = "readline")]
+const AUTHENTICATION_ABORT_LINE_ENDING: &str = "\n\r";
+#[cfg(not(feature = "readline"))]
+const AUTHENTICATION_ABORT_LINE_ENDING: &str = "\r";
 
 #[derive(Debug)]
 #[non_exhaustive]
@@ -54,6 +61,7 @@ pub enum SessionError {
         host: String,
     },
     Request(String),
+    TlsHandshake(String),
     HttpStatus {
         status: u16,
         reason: String,
@@ -67,15 +75,22 @@ pub enum SessionError {
     AuthenticationRejected {
         path: String,
     },
-    CertificateRejected,
+    AuthenticationAborted {
+        path: String,
+    },
+    CertificateRejected(String),
     Terminal(TerminalError),
 }
 
 impl Display for SessionError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidUrl(message) => formatter.write_str(message),
-            Self::InvalidProxy(message) => formatter.write_str(message),
+            Self::InvalidUrl(message) | Self::InvalidProxy(message) | Self::Request(message) => {
+                formatter.write_str(message)
+            }
+            Self::TlsHandshake(message) => {
+                write!(formatter, "Could not open collection:\n{message}")
+            }
             Self::Connect { host, port, detail } => write!(
                 formatter,
                 "Could not connect to `{host}' on port {port}:\n\
@@ -92,7 +107,6 @@ impl Display for SessionError {
                     "Could not resolve hostname `{host}': Host not found"
                 )
             }
-            Self::Request(message) => formatter.write_str(message),
             Self::HttpStatus { status, reason, .. } => {
                 write!(formatter, "Could not open collection:\n{status} {reason}")
             }
@@ -100,16 +114,27 @@ impl Display for SessionError {
                 status,
                 reason,
                 path,
-            } => write!(
+            } => {
+                let display_path = output::escape_terminal_controls(path);
+                write!(
+                    formatter,
+                    "Could not access {display_path} (not WebDAV-enabled?):\n{status} {reason}"
+                )
+            }
+            Self::AuthenticationRejected { path } | Self::AuthenticationAborted { path } => {
+                let display_path = output::escape_terminal_controls(path);
+                write!(
+                    formatter,
+                    "Could not access {display_path} (not WebDAV-enabled?):\n\
+                     Could not authenticate to server: rejected Basic challenge"
+                )
+            }
+            Self::CertificateRejected(detail) => write!(
                 formatter,
-                "Could not access {path} (not WebDAV-enabled?):\n{status} {reason}"
+                "Certificate rejected.\n\
+                 Could not open collection:\n\
+                 Server certificate verification failed: {detail}"
             ),
-            Self::AuthenticationRejected { path } => write!(
-                formatter,
-                "Could not access {path} (not WebDAV-enabled?):\n\
-                 Could not authenticate to server: rejected Basic challenge"
-            ),
-            Self::CertificateRejected => formatter.write_str("Server certificate rejected"),
             Self::Terminal(error) => Display::fmt(error, formatter),
         }
     }
@@ -135,6 +160,7 @@ pub struct DavResponse {
     pub status: u16,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    pub authentication_retries: usize,
 }
 
 impl DavResponse {
@@ -156,6 +182,7 @@ struct Credentials {
 #[derive(Debug)]
 struct CertificatePrompt {
     message: String,
+    rejection_detail: String,
     reply: SyncSender<bool>,
 }
 
@@ -191,10 +218,17 @@ impl ServerCertVerifier for PromptingVerifier {
             Ok(verified) => Ok(verified),
             Err(error) if can_prompt_for_certificate(&error) => {
                 let (reply_sender, reply_receiver) = mpsc::sync_channel(1);
-                let message = certificate_prompt(&self.host, &error);
+                let message = certificate_prompt(&self.host, &error, end_entity)
+                    .map_err(|error| TlsError::General(error.to_string()))?;
+                let rejection_detail = if message.contains("was issued to hostname") {
+                    "certificate issued for a different hostname, issuer is not trusted".to_owned()
+                } else {
+                    certificate_error_detail(&error)
+                };
                 self.sender
                     .send(SessionEvent::Certificate(CertificatePrompt {
                         message,
+                        rejection_detail,
                         reply: reply_sender,
                     }))
                     .map_err(|_| TlsError::General("certificate prompt stopped".to_owned()))?;
@@ -239,6 +273,13 @@ struct ProxyAddress {
     port: String,
 }
 
+#[derive(Clone, Debug)]
+struct RequestFailureContext {
+    host: String,
+    port: String,
+    proxy: Option<ProxyAddress>,
+}
+
 #[derive(Debug)]
 pub struct DavSession {
     client: Client,
@@ -255,6 +296,10 @@ pub struct DavSession {
 }
 
 impl DavSession {
+    #[doc = concat!(
+        "Connects to a `WebDAV` server.\n\n# Errors\n",
+        "Returns `SessionError` if setup or capability discovery fails."
+    )]
     pub fn connect(
         options: &ConnectionOptions,
         prompter: &mut impl CredentialPrompter,
@@ -283,7 +328,6 @@ impl DavSession {
         let (event_sender, event_receiver) = mpsc::channel();
         let client = build_client(options, &host, event_sender.clone(), prompter)?;
         let current_path = normalized_path(base_url.path());
-        let credentials = netrc_credentials(&host);
         let proxy = options.proxy.as_ref().map(|proxy| ProxyAddress {
             host: proxy.host.clone(),
             port: proxy
@@ -302,7 +346,7 @@ impl DavSession {
             event_receiver,
             connection_status_pending: !options.quiet.is_on(),
             proxy,
-            credentials,
+            credentials: None,
         };
 
         if !options.quiet.is_on() && session.host.parse::<std::net::IpAddr>().is_err() {
@@ -311,7 +355,7 @@ impl DavSession {
         if !options.quiet.is_on() {
             prompter.display_message("Connecting to server... ")?;
         }
-        let response = session.request("OPTIONS", "", Vec::new(), prompter)?;
+        let response = session.request("OPTIONS", "", &[], prompter)?;
         session.report_connected(prompter)?;
         if !(200..300).contains(&response.status) {
             return Err(SessionError::HttpStatus {
@@ -325,12 +369,11 @@ impl DavSession {
             "<D:prop><D:resourcetype/></D:prop>",
             "</D:propfind>"
         )
-        .as_bytes()
-        .to_vec();
+        .as_bytes();
         let probe = session.request_with_headers(
             "PROPFIND",
             "",
-            vec![("Depth".to_owned(), "0".to_owned())],
+            &[("Depth".to_owned(), "0".to_owned())],
             body,
             prompter,
         )?;
@@ -343,53 +386,78 @@ impl DavSession {
             prompter.display_message(
                 "Warning: Location does not advertise WebDAV class 1 support.\n",
             )?;
+            let display_path = output::escape_terminal_controls(&session.current_path);
             prompter.display_message(&format!(
-                "Ignored error: {} not WebDAV-enabled:\n{} {}\n",
-                session.current_path, probe.status, reason
+                "Ignored error: {display_path} not WebDAV-enabled:\n{} {}\n",
+                probe.status, reason
             ))?;
         }
         Ok(session)
     }
 
+    #[doc = concat!(
+        "Sends a `WebDAV` request.\n\n# Errors\n",
+        "Returns `SessionError` if URL validation, authentication, or transport fails."
+    )]
     pub fn request(
         &mut self,
         method: &str,
         path: &str,
-        body: Vec<u8>,
+        body: &[u8],
         prompter: &mut impl CredentialPrompter,
     ) -> Result<DavResponse, SessionError> {
-        self.request_with_headers(method, path, Vec::new(), body, prompter)
+        self.request_with_headers(method, path, &[], body, prompter)
     }
 
+    #[doc = concat!(
+        "Sends a `WebDAV` request with headers.\n\n# Errors\n",
+        "Returns `SessionError` if URL validation, authentication, or transport fails."
+    )]
     pub fn request_with_headers(
         &mut self,
         method: &str,
         path: &str,
-        headers: Vec<(String, String)>,
-        body: Vec<u8>,
+        headers: &[(String, String)],
+        body: &[u8],
         prompter: &mut impl CredentialPrompter,
     ) -> Result<DavResponse, SessionError> {
-        let request_url = self
-            .base_url
-            .join(path)
-            .map_err(|error| SessionError::InvalidUrl(error.to_string()))?;
+        let request_url = request_url(&self.base_url, path)?;
         let method = Method::from_bytes(method.as_bytes())
             .map_err(|error| SessionError::Request(error.to_string()))?;
         let mut credentials = self.credentials.clone();
         let mut attempts = 0_usize;
+        let mut authentication_retries = 0_usize;
+        let mut netrc_attempted = false;
 
         loop {
-            let response = self.perform_request(
+            if credentials.is_some() {
+                attempts = attempts.checked_add(1).ok_or_else(|| {
+                    SessionError::Request("authentication retry overflow".to_owned())
+                })?;
+            }
+            let mut response = self.perform_request(
                 method.clone(),
                 request_url.clone(),
-                headers.clone(),
-                body.clone(),
+                headers.to_vec(),
+                body.to_vec(),
                 credentials.clone(),
                 prompter,
             )?;
             if response.status != 401 {
+                response.authentication_retries = authentication_retries;
                 self.credentials = credentials;
                 return Ok(response);
+            }
+            if credentials.is_none() && !netrc_attempted {
+                netrc_attempted = true;
+                if let Some(netrc) = netrc_credentials(&self.host) {
+                    authentication_retries =
+                        authentication_retries.checked_add(1).ok_or_else(|| {
+                            SessionError::Request("authentication retry overflow".to_owned())
+                        })?;
+                    credentials = Some(netrc);
+                    continue;
+                }
             }
             if attempts >= AUTHENTICATION_RETRIES {
                 self.credentials = None;
@@ -402,42 +470,45 @@ impl DavSession {
                 self.host
             ))?;
             let Some(username) = prompter.prompt_username("Username: ")? else {
-                prompter.display_message("\nAuthentication aborted!\n")?;
-                return Err(SessionError::AuthenticationRejected {
+                prompter.display_message(&format!(
+                    "{AUTHENTICATION_ABORT_LINE_ENDING}Authentication aborted!\n"
+                ))?;
+                return Err(SessionError::AuthenticationAborted {
                     path: self.current_path.clone(),
                 });
             };
-            if username.len() > 256 {
-                prompter.display_message("\nUsername too long (>256)\n")?;
+            if username.len() >= 256 {
+                prompter.display_message("\rUsername too long (>256)\n")?;
                 return Err(SessionError::AuthenticationRejected {
                     path: self.current_path.clone(),
                 });
             }
             let Some(password) = prompter.prompt_password("Password: ")? else {
                 prompter.display_message("Authentication aborted!\n")?;
-                return Err(SessionError::AuthenticationRejected {
+                return Err(SessionError::AuthenticationAborted {
                     path: self.current_path.clone(),
                 });
             };
-            if password.len() > 256 {
-                prompter.display_message("\nPassword too long (>256)\n")?;
+            if password.len() >= 256 {
+                prompter.display_message("\rPassword too long (>256)\n")?;
                 return Err(SessionError::AuthenticationRejected {
                     path: self.current_path.clone(),
                 });
             }
-            credentials = Some(Credentials { username, password });
-            attempts = attempts
+            authentication_retries = authentication_retries
                 .checked_add(1)
                 .ok_or_else(|| SessionError::Request("authentication retry overflow".to_owned()))?;
+            credentials = Some(Credentials { username, password });
         }
     }
 
     #[must_use]
     pub fn prompt(&self) -> String {
+        let display_path = output::escape_terminal_controls(&self.current_path);
         if self.dav_enabled {
-            format!("dav:{}> ", self.current_path)
+            format!("dav:{display_path}> ")
         } else {
-            format!("dav:{}? ", self.current_path)
+            format!("dav:{display_path}? ")
         }
     }
 
@@ -449,6 +520,22 @@ impl DavSession {
     #[must_use]
     pub const fn dav_enabled(&self) -> bool {
         self.dav_enabled
+    }
+
+    /// Returns the active collection URI path.
+    #[must_use]
+    pub fn current_path(&self) -> &str {
+        &self.current_path
+    }
+
+    /// Returns the full URL of the active collection.
+    #[doc = "# Errors\nReturns `SessionError` when the URL cannot be formed."]
+    pub fn current_url(&self) -> Result<String, SessionError> {
+        request_url(&self.base_url, &self.current_path).map(|url| url.to_string())
+    }
+
+    pub(crate) fn set_current_path(&mut self, path: String) {
+        self.current_path = path;
     }
 
     pub fn logout(&mut self) {
@@ -466,22 +553,22 @@ impl DavSession {
     ) -> Result<DavResponse, SessionError> {
         let client = self.client.clone();
         let sender = self.event_sender.clone();
-        let host = self.host.clone();
-        let port = self.port.clone();
-        let proxy = self.proxy.clone();
+        let failure_context = RequestFailureContext {
+            host: self.host.clone(),
+            port: self.port.clone(),
+            proxy: self.proxy.clone(),
+        };
         thread::Builder::new()
             .name("cadaver-http".to_owned())
             .spawn(move || {
                 let result = send_request(
-                    client,
+                    &client,
                     method,
                     url,
                     headers,
                     body,
                     credentials,
-                    &host,
-                    &port,
-                    proxy,
+                    &failure_context,
                 );
                 if let Err(error) = sender.send(SessionEvent::Finished(result)) {
                     drop(error.0);
@@ -512,7 +599,9 @@ impl DavSession {
                         ));
                     }
                     if !accepted && prompt_error.is_none() {
-                        prompt_error = Some(SessionError::CertificateRejected);
+                        prompt_error = Some(SessionError::CertificateRejected(
+                            prompt.rejection_detail.clone(),
+                        ));
                     }
                 }
                 Ok(SessionEvent::Finished(result)) => {
@@ -550,6 +639,22 @@ impl DavSession {
     }
 }
 
+fn session_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() > 10 {
+            attempt.error(std::io::Error::other("too many redirects"))
+        } else if attempt
+            .previous()
+            .first()
+            .is_some_and(|original| original.origin() != attempt.url().origin())
+        {
+            attempt.stop()
+        } else {
+            attempt.follow()
+        }
+    })
+}
+
 fn build_client(
     options: &ConnectionOptions,
     host: &str,
@@ -576,7 +681,9 @@ fn build_client(
             .map_err(|error| SessionError::Request(error.to_string()))?,
         None => tls_builder.with_no_client_auth(),
     };
-    let mut builder = Client::builder().tls_backend_preconfigured(tls);
+    let mut builder = Client::builder()
+        .redirect(session_redirect_policy())
+        .tls_backend_preconfigured(tls);
     if let Some(proxy) = &options.proxy {
         let port = proxy.port.as_deref().unwrap_or(DEFAULT_PROXY_PORT);
         let authority = if proxy.host.contains(':') && !proxy.host.starts_with('[') {
@@ -633,46 +740,72 @@ fn load_client_identity(
     let Some(path) = path else {
         return Ok(None);
     };
-    let contents = fs::read(&path).map_err(|error| {
-        SessionError::Request(format!("Could not read client certificate: {}", error))
-    })?;
-    let identity = if contents.starts_with(b"-----BEGIN") {
-        load_pem_identity(&contents, prompter)?
-    } else {
-        load_pkcs12_identity(&contents, prompter)?
+    let certificate_label = options
+        .client_certificate_uri
+        .as_deref()
+        .map_or_else(|| path.display().to_string(), str::to_owned);
+    let certificate_label = output::escape_terminal_controls(&certificate_label);
+    let display_path = output::escape_terminal_controls(&path.display().to_string());
+    let Ok(contents) = fs::read(&path) else {
+        prompter.display_message(&format!(
+            "Could not load client certificate from `{display_path}'.\n"
+        ))?;
+        return Ok(None);
     };
-    Ok(Some(identity))
+    let identity = if contents.starts_with(b"-----BEGIN") {
+        load_pem_identity(&contents, &certificate_label, prompter)
+    } else {
+        load_pkcs12_identity(&contents, &certificate_label, prompter)
+    };
+    match identity {
+        Ok(identity) => {
+            prompter.display_message("Using client certificate.\n")?;
+            Ok(Some(identity))
+        }
+        Err(SessionError::Terminal(error)) => Err(SessionError::Terminal(error)),
+        Err(SessionError::Request(error)) if error.contains("password prompt aborted") => {
+            Err(SessionError::Request(error))
+        }
+        Err(_) => {
+            prompter.display_message(&format!(
+                "Could not load client certificate from `{display_path}'.\n"
+            ))?;
+            Ok(None)
+        }
+    }
 }
 
 fn load_pkcs12_identity(
     contents: &[u8],
+    fallback_label: &str,
     prompter: &mut impl CredentialPrompter,
 ) -> Result<ClientIdentity, SessionError> {
     let archive =
         Pkcs12::from_der(contents).map_err(|error| SessionError::Request(error.to_string()))?;
-    let parsed = match archive.parse2("") {
-        Ok(parsed) => parsed,
-        Err(_) => {
-            prompter.display_message("Client certificate is encrypted.\n")?;
-            let mut parsed = None;
-            for _attempt in 0..2 {
-                let Some(password) = prompter.prompt_password("Decryption password: ")? else {
-                    return Err(SessionError::Request(
-                        "Client certificate password prompt aborted".to_owned(),
-                    ));
-                };
-                match archive.parse2(&password) {
-                    Ok(result) => {
-                        parsed = Some(result);
-                        break;
-                    }
-                    Err(_) => prompter.display_message("Password incorrect, try again.\n")?,
+    let parsed = if let Ok(parsed) = archive.parse2("") {
+        parsed
+    } else {
+        let label = pkcs12_friendly_name(contents).unwrap_or_else(|| fallback_label.to_owned());
+        let label = output::escape_terminal_controls(&label);
+        prompter.display_message(&format!("Client certificate `{label}' is encrypted.\n"))?;
+        let mut parsed = None;
+        for _attempt in 0..2 {
+            let Some(password) = prompter.prompt_password("Decryption password: ")? else {
+                return Err(SessionError::Request(
+                    "Client certificate password prompt aborted".to_owned(),
+                ));
+            };
+            match archive.parse2(&password) {
+                Ok(result) => {
+                    parsed = Some(result);
+                    break;
                 }
+                Err(_) => prompter.display_message("Password incorrect, try again.\n")?,
             }
-            parsed.ok_or_else(|| {
-                SessionError::Request("Could not decrypt client certificate".to_owned())
-            })?
         }
+        parsed.ok_or_else(|| {
+            SessionError::Request("Could not decrypt client certificate".to_owned())
+        })?
     };
     let certificate = parsed
         .cert
@@ -691,12 +824,13 @@ fn load_pkcs12_identity(
     }
     Ok(ClientIdentity {
         certificates,
-        private_key: private_key_der(private_key)?,
+        private_key: private_key_der(&private_key)?,
     })
 }
 
 fn load_pem_identity(
     contents: &[u8],
+    certificate_label: &str,
     prompter: &mut impl CredentialPrompter,
 ) -> Result<ClientIdentity, SessionError> {
     let certificates = X509::stack_from_pem(contents)
@@ -709,50 +843,171 @@ fn load_pem_identity(
             "Client certificate has no identity".to_owned(),
         ));
     }
-    let private_key = match PKey::<Private>::private_key_from_pem(contents) {
-        Ok(private_key) => private_key,
-        Err(error) => {
-            let encrypted = [
-                b"ENCRYPTED PRIVATE KEY".as_slice(),
-                b"Proc-Type: 4,ENCRYPTED",
-            ]
-            .iter()
-            .any(|marker| {
-                contents
-                    .windows(marker.len())
-                    .any(|window| window == *marker)
-            });
-            if !encrypted {
-                return Err(SessionError::Request(error.to_string()));
-            }
-            prompter.display_message("Client certificate is encrypted.\n")?;
-            let mut private_key = None;
-            for _attempt in 0..2 {
-                let Some(password) = prompter.prompt_password("Decryption password: ")? else {
-                    return Err(SessionError::Request(
-                        "Client certificate password prompt aborted".to_owned(),
-                    ));
-                };
-                match PKey::<Private>::private_key_from_pem_passphrase(
-                    contents,
-                    password.as_bytes(),
-                ) {
-                    Ok(key) => {
-                        private_key = Some(key);
-                        break;
-                    }
-                    Err(_) => prompter.display_message("Password incorrect, try again.\n")?,
+    let encrypted = [
+        b"ENCRYPTED PRIVATE KEY".as_slice(),
+        b"Proc-Type: 4,ENCRYPTED",
+    ]
+    .iter()
+    .any(|marker| {
+        contents
+            .windows(marker.len())
+            .any(|window| window == *marker)
+    });
+    let private_key = if encrypted {
+        prompter.display_message(&format!(
+            "Client certificate `{certificate_label}' is encrypted.\n"
+        ))?;
+        let mut private_key = None;
+        for _attempt in 0..2 {
+            let Some(password) = prompter.prompt_password("Decryption password: ")? else {
+                return Err(SessionError::Request(
+                    "Client certificate password prompt aborted".to_owned(),
+                ));
+            };
+            match PKey::<Private>::private_key_from_pem_passphrase(contents, password.as_bytes()) {
+                Ok(key) => {
+                    private_key = Some(key);
+                    break;
                 }
+                Err(_) => prompter.display_message("Password incorrect, try again.\n")?,
             }
-            private_key.ok_or_else(|| {
-                SessionError::Request("Could not decrypt client certificate".to_owned())
-            })?
         }
+        private_key.ok_or_else(|| {
+            SessionError::Request("Could not decrypt client certificate".to_owned())
+        })?
+    } else {
+        PKey::<Private>::private_key_from_pem(contents)
+            .map_err(|error| SessionError::Request(error.to_string()))?
     };
     Ok(ClientIdentity {
         certificates,
-        private_key: private_key_der(private_key)?,
+        private_key: private_key_der(&private_key)?,
     })
+}
+
+const PKCS7_DATA_OID: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01];
+const PKCS9_FRIENDLY_NAME_OID: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x14];
+
+fn pkcs12_friendly_name(contents: &[u8]) -> Option<String> {
+    let (tag, pfx, _) = take_der_element(contents)?;
+    if tag != 0x30 {
+        return None;
+    }
+    let (version_tag, _, rest) = take_der_element(pfx)?;
+    if version_tag != 0x02 {
+        return None;
+    }
+    let (content_info_tag, content_info, _) = take_der_element(rest)?;
+    if content_info_tag != 0x30 {
+        return None;
+    }
+    let authenticated_safe = unpack_data_content_info(content_info)?;
+    let (safe_tag, content_infos, _) = take_der_element(authenticated_safe)?;
+    if safe_tag != 0x30 {
+        return None;
+    }
+    let mut remaining = content_infos;
+    while !remaining.is_empty() {
+        let (info_tag, info, rest) = take_der_element(remaining)?;
+        if info_tag == 0x30
+            && let Some(safe_contents) = unpack_data_content_info(info)
+            && let Some(name) = friendly_name_from_safe_contents(safe_contents)
+        {
+            return Some(name);
+        }
+        remaining = rest;
+    }
+    None
+}
+
+fn unpack_data_content_info(content_info: &[u8]) -> Option<&[u8]> {
+    let (oid_tag, oid, rest) = take_der_element(content_info)?;
+    if oid_tag != 0x06 || oid != PKCS7_DATA_OID {
+        return None;
+    }
+    let (content_tag, explicit_content, _) = take_der_element(rest)?;
+    if content_tag != 0xa0 {
+        return None;
+    }
+    let (octet_tag, content, _) = take_der_element(explicit_content)?;
+    (octet_tag == 0x04).then_some(content)
+}
+
+fn friendly_name_from_safe_contents(safe_contents: &[u8]) -> Option<String> {
+    let (sequence_tag, bags, _) = take_der_element(safe_contents)?;
+    if sequence_tag != 0x30 {
+        return None;
+    }
+    let mut remaining = bags;
+    while !remaining.is_empty() {
+        let (bag_tag, bag, rest) = take_der_element(remaining)?;
+        if bag_tag == 0x30 {
+            let (_, _, bag) = take_der_element(bag)?;
+            let (_, _, attributes) = take_der_element(bag)?;
+            if let Some((0x31, attributes, _)) = take_der_element(attributes)
+                && let Some(name) = friendly_name_from_attributes(attributes)
+            {
+                return Some(name);
+            }
+        }
+        remaining = rest;
+    }
+    None
+}
+
+fn friendly_name_from_attributes(attributes: &[u8]) -> Option<String> {
+    let mut remaining = attributes;
+    while !remaining.is_empty() {
+        let (attribute_tag, attribute, rest) = take_der_element(remaining)?;
+        if attribute_tag == 0x30 {
+            let (oid_tag, oid, rest) = take_der_element(attribute)?;
+            if oid_tag == 0x06 && oid == PKCS9_FRIENDLY_NAME_OID {
+                let (values_tag, values, _) = take_der_element(rest)?;
+                if values_tag != 0x31 {
+                    return None;
+                }
+                let (name_tag, name, _) = take_der_element(values)?;
+                if name_tag == 0x1e {
+                    return decode_bmp_string(name);
+                }
+            }
+        }
+        remaining = rest;
+    }
+    None
+}
+
+fn decode_bmp_string(value: &[u8]) -> Option<String> {
+    let (pairs, remainder) = value.as_chunks::<2>();
+    if !remainder.is_empty() {
+        return None;
+    }
+    let units: Vec<u16> = pairs.iter().map(|pair| u16::from_be_bytes(*pair)).collect();
+    String::from_utf16(&units).ok()
+}
+
+fn take_der_element(input: &[u8]) -> Option<(u8, &[u8], &[u8])> {
+    let tag = *input.first()?;
+    let first_length = *input.get(1)?;
+    let (length, value_start) = if first_length & 0x80 == 0 {
+        (usize::from(first_length), 2)
+    } else {
+        let length_byte_count = usize::from(first_length & 0x7f);
+        if length_byte_count == 0 {
+            return None;
+        }
+        let length_end = 2usize.checked_add(length_byte_count)?;
+        let encoded_length = input.get(2..length_end)?;
+        let mut length = 0usize;
+        for byte in encoded_length {
+            length = length.checked_mul(256)?.checked_add(usize::from(*byte))?;
+        }
+        (length, length_end)
+    };
+    let value_end = value_start.checked_add(length)?;
+    let value = input.get(value_start..value_end)?;
+    let remaining = input.get(value_end..)?;
+    Some((tag, value, remaining))
 }
 
 fn certificate_der(certificate: &X509Ref) -> Result<CertificateDer<'static>, SessionError> {
@@ -762,7 +1017,7 @@ fn certificate_der(certificate: &X509Ref) -> Result<CertificateDer<'static>, Ses
         .map_err(|error| SessionError::Request(error.to_string()))
 }
 
-fn private_key_der(private_key: PKey<Private>) -> Result<PrivateKeyDer<'static>, SessionError> {
+fn private_key_der(private_key: &PKey<Private>) -> Result<PrivateKeyDer<'static>, SessionError> {
     private_key
         .private_key_to_pkcs8()
         .map(PrivatePkcs8KeyDer::from)
@@ -771,15 +1026,13 @@ fn private_key_der(private_key: PKey<Private>) -> Result<PrivateKeyDer<'static>,
 }
 
 fn send_request(
-    client: Client,
+    client: &Client,
     method: Method,
     url: Url,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
     credentials: Option<Credentials>,
-    host: &str,
-    port: &str,
-    proxy: Option<ProxyAddress>,
+    failure_context: &RequestFailureContext,
 ) -> Result<DavResponse, SessionError> {
     let mut builder = client.request(method, url).body(body);
     for (name, value) in headers {
@@ -798,23 +1051,27 @@ fn send_request(
         let message = error.without_url().to_string();
         if is_connect && is_name_resolution_error(&detail) {
             SessionError::Dns {
-                host: host.to_owned(),
+                host: failure_context.host.clone(),
             }
+        } else if is_connect && is_wrong_version_error(&detail) {
+            SessionError::TlsHandshake(
+                "SSL handshake failed: SSL error: wrong version number".to_owned(),
+            )
         } else if is_connect {
             let detail = if detail.to_ascii_lowercase().contains("connection refused") {
                 "Connection refused".to_owned()
             } else {
                 detail
             };
-            match proxy {
+            match &failure_context.proxy {
                 Some(proxy) => SessionError::ProxyConnect {
-                    host: proxy.host,
-                    port: proxy.port,
+                    host: proxy.host.clone(),
+                    port: proxy.port.clone(),
                     detail,
                 },
                 None => SessionError::Connect {
-                    host: host.to_owned(),
-                    port: port.to_owned(),
+                    host: failure_context.host.clone(),
+                    port: failure_context.port.clone(),
                     detail,
                 },
             }
@@ -833,6 +1090,11 @@ fn error_detail(error: &reqwest::Error) -> String {
         source = cause.source();
     }
     detail.unwrap_or_else(|| "connection failed".to_owned())
+}
+
+fn is_wrong_version_error(detail: &str) -> bool {
+    detail.contains("InvalidContentType")
+        || detail.to_ascii_lowercase().contains("wrong version number")
 }
 
 fn is_name_resolution_error(detail: &str) -> bool {
@@ -854,15 +1116,31 @@ fn collect_response(response: Response) -> Result<DavResponse, SessionError> {
             )
         })
         .collect();
-    let body = response
-        .bytes()
-        .map_err(|error| SessionError::Request(error.without_url().to_string()))?
-        .to_vec();
+    let body = read_bounded_body(response, MAX_RESPONSE_BODY_SIZE)?;
     Ok(DavResponse {
         status,
         headers,
         body,
+        authentication_retries: 0,
     })
+}
+
+fn read_bounded_body(reader: impl Read, limit: usize) -> Result<Vec<u8>, SessionError> {
+    let read_limit = u64::try_from(limit)
+        .ok()
+        .and_then(|limit| limit.checked_add(1))
+        .ok_or_else(|| SessionError::Request("response size limit is invalid".to_owned()))?;
+    let mut body = Vec::new();
+    reader
+        .take(read_limit)
+        .read_to_end(&mut body)
+        .map_err(|error| SessionError::Request(error.to_string()))?;
+    if body.len() > limit {
+        return Err(SessionError::Request(
+            "response body exceeds the 64 MiB limit".to_owned(),
+        ));
+    }
+    Ok(body)
 }
 
 fn netrc_credentials(host: &str) -> Option<Credentials> {
@@ -893,6 +1171,18 @@ fn netrc_credentials(host: &str) -> Option<Credentials> {
     None
 }
 
+fn request_url(base_url: &Url, path: &str) -> Result<Url, SessionError> {
+    let request_url = base_url
+        .join(path)
+        .map_err(|error| SessionError::InvalidUrl(error.to_string()))?;
+    if request_url.origin() != base_url.origin() {
+        return Err(SessionError::InvalidUrl(
+            "Request URL must remain on the session origin".to_owned(),
+        ));
+    }
+    Ok(request_url)
+}
+
 fn normalized_path(path: &str) -> String {
     if path.ends_with('/') {
         path.to_owned()
@@ -908,27 +1198,628 @@ fn reason_phrase(status: u16) -> String {
         .unwrap_or_else(|| "Unknown status".to_owned())
 }
 
+fn certificate_error_detail(error: &TlsError) -> String {
+    match error {
+        TlsError::InvalidCertificate(rustls::CertificateError::UnknownIssuer) => {
+            "issuer is not trusted".to_owned()
+        }
+        TlsError::InvalidCertificate(
+            rustls::CertificateError::NotValidForName
+            | rustls::CertificateError::NotValidForNameContext { .. },
+        ) => "certificate issued for a different hostname".to_owned(),
+        _ => error.to_string(),
+    }
+}
+
 fn can_prompt_for_certificate(error: &TlsError) -> bool {
+    error.to_string().contains("CaUsedAsEndEntity")
+        || matches!(
+            error,
+            TlsError::InvalidCertificate(
+                rustls::CertificateError::UnknownIssuer
+                    | rustls::CertificateError::Expired
+                    | rustls::CertificateError::ExpiredContext { .. }
+                    | rustls::CertificateError::NotValidYet
+                    | rustls::CertificateError::NotValidYetContext { .. }
+                    | rustls::CertificateError::NotValidForName
+                    | rustls::CertificateError::NotValidForNameContext { .. }
+            )
+        )
+}
+
+fn certificate_prompt(
+    host: &str,
+    error: &TlsError,
+    presented: &CertificateDer<'_>,
+) -> Result<String, SessionError> {
+    let certificate = X509::from_der(presented.as_ref())
+        .map_err(|error| SessionError::Request(error.to_string()))?;
+    let identity = certificate_identity(&certificate)?;
+    let display_identity = identity.as_deref().map(output::escape_terminal_controls);
+    let mut prompt = match display_identity.as_deref() {
+        Some(identity) => {
+            format!("WARNING: Untrusted server certificate presented for `{identity}':\n")
+        }
+        None => "WARNING: Untrusted server certificate presented:\n\n".to_owned(),
+    };
+    let digest = certificate
+        .digest(openssl::hash::MessageDigest::sha256())
+        .map_err(|error| SessionError::Request(error.to_string()))?
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join(":");
+    writeln!(prompt, "Server certificate SHA-256 digest: {digest}")
+        .map_err(|error| SessionError::Request(error.to_string()))?;
+    if is_hostname_mismatch(error) || identity.as_deref().is_some_and(|identity| identity != host) {
+        if let Some(identity) = display_identity.as_deref() {
+            writeln!(
+                prompt,
+                "Certificate was issued to hostname `{identity}' rather than `{host}'"
+            )
+            .map_err(|error| SessionError::Request(error.to_string()))?;
+        }
+        prompt.push_str("This connection could have been intercepted.\n");
+    }
+    let subject = certificate_common_name(certificate.subject_name())?;
+    writeln!(
+        prompt,
+        "Issued to: {}",
+        output::escape_terminal_controls(&subject)
+    )
+    .map_err(|error| SessionError::Request(error.to_string()))?;
+    let issuer = certificate_common_name(certificate.issuer_name())?;
+    writeln!(
+        prompt,
+        "Issued by: {}",
+        output::escape_terminal_controls(&issuer)
+    )
+    .map_err(|error| SessionError::Request(error.to_string()))?;
+    let not_before = format_certificate_time(&certificate.not_before().to_string())?;
+    let not_after = format_certificate_time(&certificate.not_after().to_string())?;
+    writeln!(
+        prompt,
+        "Certificate is valid from {not_before} to {not_after}"
+    )
+    .map_err(|error| SessionError::Request(error.to_string()))?;
+    prompt.push_str("Do you wish to accept the certificate? (y/n) ");
+    Ok(prompt)
+}
+
+fn certificate_identity(certificate: &X509) -> Result<Option<String>, SessionError> {
+    let identity = certificate.subject_alt_names().and_then(|names| {
+        names
+            .iter()
+            .find_map(|name| name.dnsname().map(str::to_owned))
+    });
+    if let Some(identity) = identity {
+        return Ok(Some(identity));
+    }
+    let common_name = certificate_common_name(certificate.subject_name())?;
+    Ok((!common_name.is_empty()).then_some(common_name))
+}
+
+fn certificate_common_name(name: &openssl::x509::X509NameRef) -> Result<String, SessionError> {
+    let Some(entry) = name.entries_by_nid(openssl::nid::Nid::COMMONNAME).next() else {
+        return Ok(String::new());
+    };
+    entry
+        .data()
+        .to_string()
+        .map_err(|error| SessionError::Request(error.to_string()))
+}
+
+fn format_certificate_time(value: &str) -> Result<String, SessionError> {
+    let input_format = time::format_description::parse_borrowed::<3>(
+        "[month repr:short] [day padding:zero] [hour]:[minute]:[second] [year] GMT",
+    )
+    .map_err(|error| SessionError::Request(error.to_string()))?;
+    let output_format = time::format_description::parse_borrowed::<3>(
+        "[weekday repr:short], [day padding:zero] [month repr:short] [year] [hour]:[minute]:[second] GMT",
+    )
+    .map_err(|error| SessionError::Request(error.to_string()))?;
+    let datetime = time::PrimitiveDateTime::parse(value, &input_format)
+        .map_err(|error| SessionError::Request(error.to_string()))?;
+    datetime
+        .format(&output_format)
+        .map_err(|error| SessionError::Request(error.to_string()))
+}
+
+fn is_hostname_mismatch(error: &TlsError) -> bool {
     matches!(
         error,
         TlsError::InvalidCertificate(
-            rustls::CertificateError::UnknownIssuer
-                | rustls::CertificateError::Expired
-                | rustls::CertificateError::ExpiredContext { .. }
-                | rustls::CertificateError::NotValidYet
-                | rustls::CertificateError::NotValidYetContext { .. }
-                | rustls::CertificateError::NotValidForName
+            rustls::CertificateError::NotValidForName
                 | rustls::CertificateError::NotValidForNameContext { .. }
         )
     )
 }
 
-fn certificate_prompt(host: &str, error: &TlsError) -> String {
-    let reason = error.to_string();
-    format!(
-        "WARNING: Untrusted server certificate presented for `{host}':\n\
-         Certificate verification failed: {reason}\n\
-         This connection could have been intercepted.\n\
-         Do you wish to accept the certificate? (y/n) "
-    )
+#[cfg(test)]
+mod tests {
+    #![expect(clippy::expect_used, reason = "test code")]
+
+    use super::{
+        DavSession, Pkcs12, SessionError, install_crypto_provider, is_wrong_version_error,
+        load_pkcs12_identity, pkcs12_friendly_name, read_bounded_body, request_url,
+        session_redirect_policy,
+    };
+    use crate::terminal::{CredentialPrompter, TerminalError};
+    use openssl::{
+        asn1::{Asn1Integer, Asn1Time},
+        bn::BigNum,
+        hash::MessageDigest,
+        nid::Nid,
+        pkey::PKey,
+        rsa::Rsa,
+        x509::{X509, X509NameBuilder, extension::SubjectAlternativeName},
+    };
+    use reqwest::{Url, blocking::Client};
+    use rustls::pki_types::CertificateDer;
+    use std::{
+        io::{Cursor, Read, Write},
+        net::{TcpListener, TcpStream},
+        thread,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn request_url_rejects_an_absolute_url_from_another_origin() {
+        let base_url = Url::parse("https://dav.example/collection/").expect("valid base URL");
+
+        let result = request_url(&base_url, "https://attacker.example/steal");
+
+        assert!(matches!(result, Err(SessionError::InvalidUrl(_))));
+    }
+
+    #[test]
+    fn request_url_rejects_a_network_path_from_another_origin() {
+        let base_url = Url::parse("https://dav.example/collection/").expect("valid base URL");
+
+        let result = request_url(&base_url, "//attacker.example/steal");
+
+        assert!(matches!(result, Err(SessionError::InvalidUrl(_))));
+    }
+
+    #[test]
+    fn request_url_accepts_a_path_on_the_session_origin() {
+        let base_url = Url::parse("https://dav.example/collection/").expect("valid base URL");
+
+        let result = request_url(&base_url, "resource.txt");
+
+        assert_eq!(
+            result.expect("same-origin URL").as_str(),
+            "https://dav.example/collection/resource.txt"
+        );
+    }
+
+    #[test]
+    fn cross_origin_redirect_does_not_forward_a_post_body() {
+        let redirect_listener = TcpListener::bind("127.0.0.1:0").expect("bind redirect server");
+        let redirect_address = redirect_listener
+            .local_addr()
+            .expect("get redirect server address");
+        let target_listener = TcpListener::bind("127.0.0.1:0").expect("bind target server");
+        target_listener
+            .set_nonblocking(true)
+            .expect("set target listener nonblocking");
+        let target_address = target_listener
+            .local_addr()
+            .expect("get target server address");
+        let target_server = thread::spawn(move || {
+            let Some(mut stream) = accept_with_timeout(&target_listener) else {
+                return false;
+            };
+            let mut request = [0_u8; 2048];
+            let length = stream.read(&mut request).expect("read forwarded request");
+            let body_was_forwarded = request
+                .get(..length)
+                .is_some_and(|request| request.windows(11).any(|part| part == b"secret body"));
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .expect("write target response");
+            body_was_forwarded
+        });
+        let redirect_server = thread::spawn(move || {
+            let (mut stream, _) = redirect_listener.accept().expect("accept source request");
+            let mut request = [0_u8; 2048];
+            let request_length = stream.read(&mut request).expect("read source request");
+            assert_ne!(request_length, 0);
+            let response = format!(
+                "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{target_address}/steal\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            stream
+                .write_all(response.as_bytes())
+                .expect("write source redirect");
+        });
+        install_crypto_provider().expect("install test crypto provider");
+        let client = Client::builder()
+            .redirect(session_redirect_policy())
+            .timeout(Duration::from_secs(3))
+            .build()
+            .expect("build test client");
+
+        let response = client
+            .post(format!("http://{redirect_address}/upload"))
+            .body("secret body")
+            .send()
+            .expect("send redirected request");
+        let status = response.status();
+        redirect_server.join().expect("join redirect server");
+        let body_was_forwarded = target_server.join().expect("join target server");
+
+        assert_eq!(status.as_u16(), 307);
+        assert!(!body_was_forwarded);
+    }
+
+    #[test]
+    fn same_origin_redirect_is_followed() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind redirect server");
+        listener
+            .set_nonblocking(true)
+            .expect("set redirect listener nonblocking");
+        let address = listener.local_addr().expect("get redirect server address");
+        let server = thread::spawn(move || {
+            for request_number in 0..2 {
+                let Some(mut stream) = accept_with_timeout(&listener) else {
+                    return request_number;
+                };
+                let mut request = [0_u8; 2048];
+                let request_length = stream.read(&mut request).expect("read redirect request");
+                assert_ne!(request_length, 0);
+                let response = if request_number == 0 {
+                    format!(
+                        "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{address}/final\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    )
+                } else {
+                    "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+                };
+                stream
+                    .write_all(response.as_bytes())
+                    .expect("write redirect response");
+            }
+            2
+        });
+        install_crypto_provider().expect("install test crypto provider");
+        let client = Client::builder()
+            .redirect(session_redirect_policy())
+            .timeout(Duration::from_secs(3))
+            .build()
+            .expect("build test client");
+
+        let response = client
+            .get(format!("http://{address}/start"))
+            .send()
+            .expect("send redirected request");
+        let status = response.status();
+        let request_count = server.join().expect("join redirect server");
+
+        assert_eq!(status.as_u16(), 200);
+        assert_eq!(request_count, 2);
+    }
+
+    fn accept_with_timeout(listener: &TcpListener) -> Option<TcpStream> {
+        let deadline = Instant::now().checked_add(Duration::from_secs(2))?;
+        loop {
+            match listener.accept() {
+                Ok((stream, _)) => return Some(stream),
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return None;
+                    }
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(_) => return None,
+            }
+        }
+    }
+
+    #[test]
+    fn read_bounded_body_rejects_a_body_above_the_limit() {
+        let body = Cursor::new(b"oversized".to_vec());
+
+        let result = read_bounded_body(body, 4);
+
+        assert!(matches!(result, Err(SessionError::Request(_))));
+    }
+
+    #[test]
+    fn read_bounded_body_accepts_a_body_at_the_limit() {
+        let body = Cursor::new(b"small".to_vec());
+
+        let result = read_bounded_body(body, 5);
+
+        assert_eq!(result.expect("body within limit"), b"small");
+    }
+
+    #[test]
+    fn collection_prompt_escapes_bidi_markers_in_its_path() {
+        let session = session_with_current_path("/collection/\u{202e}");
+        let prompt = session.prompt();
+
+        assert!(!prompt.contains('\u{202e}'));
+        assert!(prompt.contains("\\u{202e}"));
+    }
+
+    #[test]
+    fn session_path_errors_escape_bidi_markers() {
+        let raw_path = "/collection/\u{202e}";
+        let errors = [
+            SessionError::NotWebDav {
+                status: 404,
+                reason: "Not Found".to_owned(),
+                path: raw_path.to_owned(),
+            },
+            SessionError::AuthenticationAborted {
+                path: raw_path.to_owned(),
+            },
+            SessionError::AuthenticationRejected {
+                path: raw_path.to_owned(),
+            },
+        ];
+
+        for error in errors {
+            let message = error.to_string();
+
+            assert!(!message.contains('\u{202e}'));
+            assert!(message.contains("\\u{202e}"));
+        }
+    }
+
+    #[test]
+    fn detects_a_tls_request_sent_to_a_plain_http_server() {
+        assert!(is_wrong_version_error(
+            "received corrupt message of type InvalidContentType"
+        ));
+    }
+
+    #[test]
+    fn certificate_prompt_escapes_control_characters_in_names() {
+        let certificate = certificate_with_common_name("wrong\u{1b}[31m\u{202e}.example");
+        let presented = CertificateDer::from(certificate);
+        let error = super::TlsError::InvalidCertificate(rustls::CertificateError::UnknownIssuer);
+
+        let prompt = super::certificate_prompt("127.0.0.1", &error, &presented)
+            .expect("format certificate prompt");
+
+        assert!(!prompt.as_bytes().contains(&0x1b));
+        assert!(prompt.contains("wrong\\u{1b}[31m\\u{202e}.example"));
+        assert!(prompt.contains("Issued to: wrong\\u{1b}[31m\\u{202e}.example\n"));
+        assert!(prompt.contains("Issued by: wrong\\u{1b}[31m\\u{202e}.example\n"));
+    }
+
+    fn session_with_current_path(current_path: &str) -> DavSession {
+        install_crypto_provider().expect("install crypto provider");
+        let (event_sender, event_receiver) = std::sync::mpsc::channel();
+        let client = Client::builder().build().expect("build HTTP client");
+        let base_url = Url::parse("https://dav.example/").expect("valid base URL");
+
+        DavSession {
+            client,
+            base_url,
+            host: "dav.example".to_owned(),
+            port: "443".to_owned(),
+            current_path: current_path.to_owned(),
+            dav_enabled: true,
+            event_sender,
+            event_receiver,
+            connection_status_pending: false,
+            proxy: None,
+            credentials: None,
+        }
+    }
+
+    fn certificate_with_common_name(common_name: &str) -> Vec<u8> {
+        certificate_with_names(common_name, None)
+    }
+
+    fn certificate_with_dns_name(common_name: &str, dns_name: &str) -> Vec<u8> {
+        certificate_with_names(common_name, Some(dns_name))
+    }
+
+    fn certificate_with_names(common_name: &str, dns_name: Option<&str>) -> Vec<u8> {
+        let private_key = PKey::from_rsa(Rsa::generate(2048).expect("generate RSA key"))
+            .expect("create private key");
+        certificate_with_private_key(common_name, dns_name, &private_key)
+    }
+
+    fn certificate_with_private_key(
+        common_name: &str,
+        dns_name: Option<&str>,
+        private_key: &PKey<openssl::pkey::Private>,
+    ) -> Vec<u8> {
+        let mut name = X509NameBuilder::new().expect("create certificate name");
+        name.append_entry_by_nid(Nid::COMMONNAME, common_name)
+            .expect("set certificate common name");
+        let name = name.build();
+        let serial_number =
+            Asn1Integer::from_bn(&BigNum::from_u32(1).expect("create serial number"))
+                .expect("encode serial number");
+        let not_before = Asn1Time::days_from_now(0).expect("set start time");
+        let not_after = Asn1Time::days_from_now(1).expect("set end time");
+        let mut certificate = X509::builder().expect("create certificate");
+        certificate.set_version(2).expect("set certificate version");
+        certificate
+            .set_serial_number(&serial_number)
+            .expect("set certificate serial number");
+        certificate
+            .set_subject_name(&name)
+            .expect("set certificate subject");
+        certificate
+            .set_issuer_name(&name)
+            .expect("set certificate issuer");
+        certificate
+            .set_pubkey(private_key)
+            .expect("set certificate public key");
+        certificate
+            .set_not_before(&not_before)
+            .expect("set certificate start time");
+        certificate
+            .set_not_after(&not_after)
+            .expect("set certificate end time");
+        if let Some(dns_name) = dns_name {
+            let extension = SubjectAlternativeName::new()
+                .dns(dns_name)
+                .build(&certificate.x509v3_context(None, None))
+                .expect("create DNS subject alternative name");
+            certificate
+                .append_extension(extension)
+                .expect("add DNS subject alternative name");
+        }
+        certificate
+            .sign(private_key, MessageDigest::sha256())
+            .expect("sign certificate");
+        certificate.build().to_der().expect("encode certificate")
+    }
+
+    #[test]
+    fn certificate_prompt_escapes_controls_in_dns_names() {
+        let certificate = certificate_with_dns_name("safe.example", "wrong\u{1b}[31m.example");
+        let presented = CertificateDer::from(certificate);
+        let error = super::TlsError::InvalidCertificate(rustls::CertificateError::UnknownIssuer);
+
+        let prompt = super::certificate_prompt("127.0.0.1", &error, &presented)
+            .expect("format certificate prompt");
+
+        assert!(!prompt.as_bytes().contains(&0x1b));
+        assert!(prompt.contains("wrong\\u{1b}[31m.example"));
+    }
+
+    #[test]
+    fn format_certificate_time_matches_the_contract_format() {
+        let result = super::format_certificate_time("Nov 13 13:48:08 2026 GMT");
+
+        assert_eq!(
+            result.expect("valid certificate time"),
+            "Fri, 13 Nov 2026 13:48:08 GMT"
+        );
+    }
+
+    #[test]
+    fn reads_a_pkcs12_friendly_name_without_decrypting_the_archive() {
+        let archive = pkcs12_with_friendly_name("Contract Client");
+
+        assert_eq!(
+            pkcs12_friendly_name(&archive).as_deref(),
+            Some("Contract Client")
+        );
+    }
+
+    #[test]
+    fn encrypted_pkcs12_prompt_escapes_friendly_name_controls() {
+        let friendly_name = "Client\u{1b}[2J\u{202e}";
+        let archive = encrypted_pkcs12_with_friendly_name(friendly_name, "secret");
+        assert_eq!(
+            pkcs12_friendly_name(&archive).as_deref(),
+            Some(friendly_name)
+        );
+        let mut prompter = RecordingPrompter::default();
+
+        assert!(load_pkcs12_identity(&archive, "fallback", &mut prompter).is_ok());
+
+        let prompt = prompter.displayed_messages.join("");
+        assert!(!prompt.as_bytes().contains(&0x1b));
+        assert!(!prompt.contains('\u{202e}'));
+        assert!(prompt.contains("Client\\u{1b}[2J\\u{202e}"));
+    }
+
+    #[test]
+    fn rejects_an_indefinite_length_pkcs12_element() {
+        assert_eq!(pkcs12_friendly_name(&[0x30, 0x80]), None);
+    }
+
+    #[derive(Default)]
+    struct RecordingPrompter {
+        displayed_messages: Vec<String>,
+    }
+
+    impl CredentialPrompter for RecordingPrompter {
+        fn prompt_username(&mut self, _prompt: &str) -> Result<Option<String>, TerminalError> {
+            Ok(None)
+        }
+
+        fn prompt_password(&mut self, _prompt: &str) -> Result<Option<String>, TerminalError> {
+            Ok(Some("secret".to_owned()))
+        }
+
+        fn confirm_certificate(&mut self, _prompt: &str) -> Result<bool, TerminalError> {
+            Ok(false)
+        }
+
+        fn display_message(&mut self, message: &str) -> Result<(), TerminalError> {
+            self.displayed_messages.push(message.to_owned());
+            Ok(())
+        }
+    }
+
+    fn encrypted_pkcs12_with_friendly_name(name: &str, password: &str) -> Vec<u8> {
+        let private_key = PKey::from_rsa(Rsa::generate(2048).expect("generate RSA key"))
+            .expect("create private key");
+        let certificate_der = certificate_with_private_key("safe.example", None, &private_key);
+        let certificate = X509::from_der(&certificate_der).expect("decode certificate");
+        let mut builder = Pkcs12::builder();
+        builder.name(name).pkey(&private_key).cert(&certificate);
+        builder
+            .build2(password)
+            .expect("build encrypted PKCS#12 archive")
+            .to_der()
+            .expect("encode encrypted PKCS#12 archive")
+    }
+
+    fn pkcs12_with_friendly_name(name: &str) -> Vec<u8> {
+        let encoded_name = name
+            .encode_utf16()
+            .flat_map(u16::to_be_bytes)
+            .collect::<Vec<_>>();
+        let attribute = encode_der(
+            0x30,
+            &combine_der_elements(vec![
+                encode_der(0x06, super::PKCS9_FRIENDLY_NAME_OID),
+                encode_der(0x31, &encode_der(0x1e, &encoded_name)),
+            ]),
+        );
+        let bag = encode_der(
+            0x30,
+            &combine_der_elements(vec![
+                encode_der(0x06, &[0x2a]),
+                encode_der(0xa0, &[]),
+                encode_der(0x31, &attribute),
+            ]),
+        );
+        let safe_contents = encode_der(0x30, &bag);
+        let safe_info = encode_der(
+            0x30,
+            &combine_der_elements(vec![
+                encode_der(0x06, super::PKCS7_DATA_OID),
+                encode_der(0xa0, &encode_der(0x04, &safe_contents)),
+            ]),
+        );
+        let authenticated_safe = encode_der(0x30, &safe_info);
+        let content_info = encode_der(
+            0x30,
+            &combine_der_elements(vec![
+                encode_der(0x06, super::PKCS7_DATA_OID),
+                encode_der(0xa0, &encode_der(0x04, &authenticated_safe)),
+            ]),
+        );
+        encode_der(
+            0x30,
+            &combine_der_elements(vec![encode_der(0x02, &[3]), content_info]),
+        )
+    }
+
+    fn encode_der(tag: u8, value: &[u8]) -> Vec<u8> {
+        let length = u8::try_from(value.len()).expect("test DER value fits short length");
+        let mut encoded = vec![tag, length];
+        encoded.extend_from_slice(value);
+        encoded
+    }
+
+    fn combine_der_elements(elements: Vec<Vec<u8>>) -> Vec<u8> {
+        let mut combined = Vec::new();
+        for element in elements {
+            combined.extend_from_slice(&element);
+        }
+        combined
+    }
 }
