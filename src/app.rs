@@ -2,7 +2,7 @@ use std::{
     env,
     ffi::OsString,
     fs::{self, File},
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, IsTerminal, Write},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
     sync::{Arc, atomic::AtomicBool},
@@ -46,6 +46,18 @@ struct CommandSpec {
 enum LoopOutcome {
     Continue,
     Quit,
+}
+
+struct DownloadTarget {
+    local_name: String,
+    local_path: PathBuf,
+    resume_offset: Option<u64>,
+}
+
+enum DownloadPreparation {
+    Ready(DownloadTarget),
+    Cancelled,
+    Failed(String),
 }
 
 pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
@@ -227,8 +239,8 @@ impl App {
                 self.terminal.set_remote_completions(Vec::new());
                 Ok(LoopOutcome::Continue)
             }
-            "pwd" | "cd" | "ls" | "get" | "open" | "mkcol" | "delete" | "rmcol" | "copy"
-            | "move" | "rename" | "cat" | "less" | "mget" => {
+            "pwd" | "cd" | "ls" | "get" | "resumeget" | "open" | "mkcol" | "delete" | "rmcol"
+            | "copy" | "move" | "rename" | "cat" | "less" | "mget" | "put" | "mput" => {
                 self.execute_remote_command(canonical_name, arguments)
             }
             "set" | "unset" | "describe" => self.execute_option(canonical_name, arguments),
@@ -316,10 +328,16 @@ impl App {
                     Err(error) => write_stdout(&format!("{error}\n"))?,
                 }
             }
-            "get" => {
+            "get" | "resumeget" => {
                 if let Some(remote_path) = arguments.first() {
                     let local_path = arguments.get(1).map(String::as_str);
-                    self.download_remote_file(remote_path, local_path, true, false)?;
+                    self.download_remote_file(
+                        remote_path,
+                        local_path,
+                        true,
+                        false,
+                        name == "resumeget",
+                    )?;
                 }
             }
             "open" => {
@@ -342,6 +360,7 @@ impl App {
                 }
             }
             "mget" => self.execute_mget(arguments)?,
+            "put" | "mput" => self.execute_upload_commands(name, arguments)?,
             _ => {}
         }
         Ok(LoopOutcome::Continue)
@@ -376,12 +395,75 @@ impl App {
         Ok(LoopOutcome::Continue)
     }
 
+    fn prepare_download_target(
+        &mut self,
+        remote_path: &str,
+        uri_path: &str,
+        requested_local_path: Option<&str>,
+        resume: bool,
+    ) -> io::Result<DownloadPreparation> {
+        let mut local_name = match requested_local_path {
+            Some(path) => path.to_owned(),
+            None => match local_name_from_uri(uri_path) {
+                Ok(Some(path)) => path,
+                Ok(None) => {
+                    return Ok(DownloadPreparation::Failed(
+                        "Could not determine local filename.".to_owned(),
+                    ));
+                }
+                Err(error) => {
+                    return Ok(DownloadPreparation::Failed(format!(
+                        "Could not decode remote filename: {error}"
+                    )));
+                }
+            },
+        };
+        let mut local_path = PathBuf::from(&local_name);
+        let resume_offset = if resume {
+            let metadata = match fs::metadata(&local_path) {
+                Ok(metadata) => metadata,
+                Err(error) => {
+                    let display_name = output::escape_terminal_controls(&local_name);
+                    return Ok(DownloadPreparation::Failed(format!(
+                        "Cannot resume download to `{display_name}': {}",
+                        io_error_message(&error)
+                    )));
+                }
+            };
+            if !metadata.is_file() {
+                let display_name = output::escape_terminal_controls(&local_name);
+                return Ok(DownloadPreparation::Failed(format!(
+                    "Cannot resume download to `{display_name}' - not a regular file."
+                )));
+            }
+            Some(metadata.len())
+        } else {
+            None
+        };
+        if !resume && fs::metadata(&local_path).is_ok() {
+            let display_remote_path = output::escape_terminal_controls(remote_path);
+            let prompt = format!("Enter local filename for `{display_remote_path}': ");
+            local_name = match self.terminal.read_line(&prompt) {
+                Ok(Some(name)) if !name.is_empty() => name,
+                Ok(_) => return Ok(DownloadPreparation::Cancelled),
+                Err(error) => return Err(io::Error::other(error)),
+            };
+            local_path = PathBuf::from(&local_name);
+        }
+        Ok(DownloadPreparation::Ready(DownloadTarget {
+            local_name,
+            local_path,
+            resume_offset,
+        }))
+    }
+
     fn download_remote_file(
         &mut self,
         remote_path: &str,
         requested_local_path: Option<&str>,
         show_progress: bool,
         show_error_progress: bool,
+        resume: bool,
     ) -> io::Result<()> {
         let Some(session) = self.session.as_ref() else {
             return Err(io::Error::other("connection is unavailable"));
@@ -395,36 +477,40 @@ impl App {
                 return Ok(());
             }
         };
-        let local_name = match requested_local_path {
-            Some(path) => path.to_owned(),
-            None => match local_name_from_uri(&uri_path) {
-                Ok(Some(path)) => path,
-                Ok(None) => {
-                    write_stdout("Could not determine local filename.\n")?;
-                    return Ok(());
-                }
-                Err(error) => {
-                    let message = format!("Could not decode remote filename: {error}\n");
-                    write_stdout(&message)?;
-                    return Ok(());
-                }
-            },
+        let target = match self.prepare_download_target(
+            remote_path,
+            &uri_path,
+            requested_local_path,
+            resume,
+        )? {
+            DownloadPreparation::Ready(target) => target,
+            DownloadPreparation::Cancelled => {
+                write_stdout("cancelled.\n")?;
+                return Ok(());
+            }
+            DownloadPreparation::Failed(message) => {
+                write_stdout(&format!("{message}\n"))?;
+                return Ok(());
+            }
         };
-        let local_path = PathBuf::from(&local_name);
         let display_remote_path = output::escape_terminal_controls(remote_path);
-        let display_local_name = output::escape_terminal_controls(&local_name);
+        let display_local_name = output::escape_terminal_controls(&target.local_name);
         let mut message = String::from("Downloading `");
         message.push_str(&display_remote_path);
         message.push_str("' to `");
         message.push_str(&display_local_name);
-        message.push_str(if show_progress { "': [.] " } else { "':\n" });
+        message.push_str(if show_progress { "':" } else { "':\n" });
         write_stdout(&message)?;
 
         let Some(session) = self.session.as_mut() else {
             return Err(io::Error::other("connection is unavailable"));
         };
         let terminal = &mut self.terminal;
-        let result = transfer::download(session, &uri_path, &local_path, terminal);
+        let result = if let Some(offset) = target.resume_offset {
+            transfer::resume_download(session, &uri_path, &target.local_path, offset, terminal)
+        } else {
+            transfer::download(session, &uri_path, &target.local_path, terminal)
+        };
         match result {
             Ok(summary) if summary.authentication_retries > 0 && show_progress => {
                 write_stdout("Retrying [.. succeeded.\n")
@@ -432,7 +518,11 @@ impl App {
             Ok(summary) if summary.authentication_retries > 0 => {
                 write_stdout("Retrying succeeded.\n")
             }
-            Ok(_) if show_progress => write_stdout("[.. succeeded.\n"),
+            Ok(summary) if show_progress && summary.bytes_written == 0 => {
+                write_stdout(" [.] succeeded.\n")
+            }
+            Ok(_) if show_progress && io::stdin().is_terminal() => write_stdout("\n succeeded.\n"),
+            Ok(_) if show_progress => write_stdout(" [.. succeeded.\n"),
             Ok(_) => write_stdout(" succeeded.\n"),
             Err(transfer::TransferError::HttpStatus {
                 status,
@@ -446,18 +536,99 @@ impl App {
                     .ok()
                     .and_then(|status| status.canonical_reason())
                     .unwrap_or("Unknown status");
-                let prefix = if show_progress { "failed:" } else { " failed:" };
+                let prefix = if show_progress {
+                    "\n failed:"
+                } else {
+                    " failed:"
+                };
                 write_stdout(&format!("{prefix}\n{status} {reason}\n"))
             }
             Err(transfer::TransferError::Session(
                 SessionError::AuthenticationRejected { .. }
                 | SessionError::AuthenticationAborted { .. },
             )) => write_stdout("authentication failed.\n"),
+            Err(transfer::TransferError::LocalFile(error)) => {
+                write_stdout(&format!(" failed:\n{}\n", io_error_message(&error)))
+            }
             Err(error) => {
-                let prefix = if show_progress { "failed:" } else { " failed:" };
+                let prefix = if show_progress {
+                    "\n failed:"
+                } else {
+                    " failed:"
+                };
                 write_stdout(&format!("{prefix}\n{error}\n"))
             }
         }
+    }
+
+    fn execute_upload_commands(&mut self, name: &str, arguments: &[String]) -> io::Result<()> {
+        let current_path = self
+            .session
+            .as_ref()
+            .map(|session| session.current_path().to_owned())
+            .ok_or_else(connection_unavailable)?;
+
+        let upload_count = if name == "put" { 1 } else { arguments.len() };
+        for local_name in arguments.iter().take(upload_count).map(String::as_str) {
+            let local_path = Path::new(local_name);
+            let remote_name = if name == "put" {
+                arguments.get(1).map(String::as_str)
+            } else {
+                None
+            };
+            let Some(default_remote_name) = local_path.file_name().and_then(|name| name.to_str())
+            else {
+                write_stdout("Could not determine remote filename.\n")?;
+                continue;
+            };
+            let remote_path = match resolve_remote_path(
+                &current_path,
+                remote_name.unwrap_or(default_remote_name),
+                PathKind::Resource,
+            ) {
+                Ok(path) => path,
+                Err(error) => {
+                    write_stdout(&format!("{error}\n"))?;
+                    continue;
+                }
+            };
+            let display_local_name = output::escape_terminal_controls(local_name);
+            let lowercase_remote_path = lowercase_percent_escapes(&remote_path);
+            let display_remote_path = output::escape_terminal_controls(&lowercase_remote_path);
+            write_stdout(&format!(
+                "Uploading {display_local_name} to `{display_remote_path}':"
+            ))?;
+
+            let Some(session) = &mut self.session else {
+                return Err(connection_unavailable());
+            };
+            let terminal = &mut self.terminal;
+            match transfer::upload(session, local_path, &remote_path, terminal) {
+                Ok(summary) if summary.authentication_retries > 0 => {
+                    write_stdout("Retrying: succeeded.\n")?;
+                }
+                Ok(_) => write_stdout("\n succeeded.\n")?,
+                Err(transfer::TransferError::HttpStatus { status, .. }) => {
+                    let reason = reqwest::StatusCode::from_u16(status)
+                        .ok()
+                        .and_then(|status| status.canonical_reason())
+                        .unwrap_or("Unknown status");
+                    write_stdout(&format!("\n failed:\n{status} {reason}\n"))?;
+                }
+                Err(transfer::TransferError::LocalFile(error)) => {
+                    write_stdout(&format!(
+                        " Could not open file: {}\n",
+                        io_error_message(&error)
+                    ))?;
+                }
+                Err(transfer::TransferError::Session(
+                    SessionError::AuthenticationRejected { .. }
+                    | SessionError::AuthenticationAborted { .. },
+                )) => write_stdout("\nauthentication failed.\n")?,
+                Err(error) => write_stdout(&format!("\n failed:\n{error}\n"))?,
+            }
+        }
+        Ok(())
     }
 
     fn execute_collection_commands(&mut self, name: &str, arguments: &[String]) -> io::Result<()> {
@@ -723,6 +894,7 @@ impl App {
                         None,
                         authentication_failed,
                         expansion_error,
+                        false,
                     )?;
                 }
             }
@@ -1030,6 +1202,35 @@ fn write_operation_result(result: Result<(), resources::ResourceError>) -> io::R
         }
         Err(error) => write_stdout(&format!("failed:\n{error}\n")),
     }
+}
+
+fn lowercase_percent_escapes(value: &str) -> String {
+    #[derive(Clone, Copy)]
+    enum EscapeState {
+        Normal,
+        FirstDigit,
+        SecondDigit,
+    }
+
+    let mut state = EscapeState::Normal;
+    value
+        .chars()
+        .map(|character| match state {
+            EscapeState::Normal if character == '%' => {
+                state = EscapeState::FirstDigit;
+                character
+            }
+            EscapeState::Normal => character,
+            EscapeState::FirstDigit => {
+                state = EscapeState::SecondDigit;
+                character.to_ascii_lowercase()
+            }
+            EscapeState::SecondDigit => {
+                state = EscapeState::Normal;
+                character.to_ascii_lowercase()
+            }
+        })
+        .collect()
 }
 
 fn native_uri_path(uri_path: &str) -> String {
@@ -1642,7 +1843,17 @@ fn report_io_error(error: &io::Error) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_windows_unsafe_filename, local_name_from_uri, url_error};
+    use super::{
+        is_windows_unsafe_filename, local_name_from_uri, lowercase_percent_escapes, url_error,
+    };
+
+    #[test]
+    fn percent_escapes_use_lowercase_hex_for_uri_output() {
+        assert_eq!(
+            lowercase_percent_escapes("/collection/name%20%E2%98%83"),
+            "/collection/name%20%e2%98%83"
+        );
+    }
 
     #[test]
     fn rejects_a_download_name_with_a_decoded_parent_path() {
