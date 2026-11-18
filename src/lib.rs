@@ -8,8 +8,10 @@ pub mod cli;
 pub mod command;
 /// Runtime and connection options.
 pub mod config;
+/// `WebDAV` path and resource operations.
+pub mod dav;
 mod output;
-/// WebDAV session setup and requests.
+/// `WebDAV` session setup and requests.
 pub mod session;
 /// Terminal input and credential prompt interfaces.
 pub mod terminal;

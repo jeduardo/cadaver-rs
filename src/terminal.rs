@@ -5,6 +5,9 @@ use std::{
     io::{self, BufRead, Write},
 };
 
+#[cfg(not(feature = "readline"))]
+use std::collections::VecDeque;
+
 #[cfg(all(not(feature = "readline"), unix))]
 use std::{
     sync::mpsc::{self, Receiver},
@@ -16,7 +19,6 @@ use signal_hook::iterator::Signals;
 
 #[cfg(feature = "readline")]
 use rustyline::{DefaultEditor, error::ReadlineError};
-#[cfg(feature = "readline")]
 use std::io::IsTerminal;
 
 #[cfg(all(not(feature = "readline"), unix))]
@@ -32,10 +34,13 @@ pub struct Terminal {
 #[cfg(all(not(feature = "readline"), unix))]
 pub struct Terminal {
     input_events: Receiver<InputEvent>,
+    pending_input_lines: VecDeque<String>,
 }
 
 #[cfg(all(not(feature = "readline"), not(unix)))]
-pub struct Terminal;
+pub struct Terminal {
+    pending_input_lines: VecDeque<String>,
+}
 
 #[derive(Debug)]
 #[non_exhaustive]
@@ -93,6 +98,7 @@ pub trait CredentialPrompter {
         "Returns `TerminalError` if input fails."
     )]
     fn confirm_certificate(&mut self, prompt: &str) -> Result<bool, TerminalError>;
+    #[doc = concat!("Displays a message.\n\n# Errors\n", "Returns `TerminalError` if terminal output fails.")]
     fn display_message(&mut self, message: &str) -> Result<(), TerminalError>;
 }
 
@@ -112,12 +118,15 @@ impl Terminal {
         {
             Ok(Self {
                 input_events: spawn_plain_input()?,
+                pending_input_lines: VecDeque::new(),
             })
         }
 
         #[cfg(all(not(feature = "readline"), not(unix)))]
         {
-            Ok(Self)
+            Ok(Self {
+                pending_input_lines: VecDeque::new(),
+            })
         }
     }
 
@@ -129,7 +138,11 @@ impl Terminal {
         #[cfg(feature = "readline")]
         {
             if !io::stdin().is_terminal() {
-                return read_plain_line(prompt);
+                let Some(line) = read_plain_line(prompt)? else {
+                    return Ok(None);
+                };
+                write_prompt(&format!("{line}\n"))?;
+                return Ok(Some(line));
             }
             match self.editor.readline(prompt) {
                 Ok(line) => {
@@ -152,6 +165,9 @@ impl Terminal {
         #[cfg(all(not(feature = "readline"), unix))]
         {
             write_prompt(prompt)?;
+            if let Some(line) = self.pending_input_lines.pop_front() {
+                return Ok(Some(line));
+            }
             match self
                 .input_events
                 .recv()
@@ -166,6 +182,10 @@ impl Terminal {
 
         #[cfg(all(not(feature = "readline"), not(unix)))]
         {
+            if let Some(line) = self.pending_input_lines.pop_front() {
+                write_prompt(prompt)?;
+                return Ok(Some(line));
+            }
             read_plain_line(prompt)
         }
     }
@@ -173,7 +193,28 @@ impl Terminal {
 
 impl CredentialPrompter for Terminal {
     fn prompt_username(&mut self, prompt: &str) -> Result<Option<String>, TerminalError> {
-        self.read_line(prompt)
+        #[cfg(feature = "readline")]
+        {
+            read_plain_line(prompt)
+        }
+
+        #[cfg(not(feature = "readline"))]
+        {
+            let username = self.read_line(prompt)?;
+            if let Some(username) = &username
+                && username.len() >= 256
+            {
+                let remainder = username.as_bytes().get(256..).ok_or_else(|| {
+                    TerminalError::Io(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "username input exceeds the authentication buffer",
+                    ))
+                })?;
+                self.pending_input_lines
+                    .push_back(String::from_utf8_lossy(remainder).into_owned());
+            }
+            Ok(username)
+        }
     }
 
     fn prompt_password(&mut self, prompt: &str) -> Result<Option<String>, TerminalError> {
@@ -193,11 +234,10 @@ impl CredentialPrompter for Terminal {
                 })
             });
             let restore = echo_guard.restore();
-            return match (password, restore) {
+            match (password, restore) {
                 (Ok(password), Ok(())) => Ok(password),
-                (Err(error), Ok(())) => Err(error),
-                (_, Err(error)) => Err(error),
-            };
+                (Err(error), Ok(())) | (_, Err(error)) => Err(error),
+            }
         }
 
         #[cfg(not(unix))]
@@ -208,6 +248,13 @@ impl CredentialPrompter for Terminal {
     }
 
     fn confirm_certificate(&mut self, prompt: &str) -> Result<bool, TerminalError> {
+        if !io::stdin().is_terminal() {
+            let warning = prompt
+                .strip_suffix("Do you wish to accept the certificate? (y/n) ")
+                .unwrap_or(prompt);
+            self.display_message(warning)?;
+            return Ok(false);
+        }
         let Some(answer) = self.read_line(prompt)? else {
             return Ok(false);
         };
@@ -334,6 +381,7 @@ fn spawn_plain_input() -> Result<Receiver<InputEvent>, TerminalError> {
         }
     })?;
 
+    let input_is_terminal = io::stdin().is_terminal();
     let input_sender = sender.clone();
     spawn_detached("cadaver-input", move || {
         let stdin = io::stdin();
@@ -341,10 +389,14 @@ fn spawn_plain_input() -> Result<Receiver<InputEvent>, TerminalError> {
         loop {
             let mut line = String::new();
             match input.read_line(&mut line) {
-                Ok(0) => match input_sender.send(InputEvent::Eof) {
-                    Ok(()) => break,
-                    Err(_) => return,
-                },
+                Ok(0) => {
+                    if input_sender.send(InputEvent::Eof).is_err() {
+                        return;
+                    }
+                    if !input_is_terminal {
+                        break;
+                    }
+                }
                 Ok(_) => {
                     let line = trim_line_ending(&line);
                     if input_sender.send(InputEvent::Line(line)).is_err() {

@@ -59,6 +59,28 @@ fn parses_short_flags_and_separate_option_values() {
 }
 
 #[test]
+fn parses_a_bracketed_ipv6_proxy_with_a_port() {
+    let options =
+        parse_args(&["--proxy=[2001:db8::1]:8443"]).expect("bracketed IPv6 proxy should parse");
+
+    assert_eq!(
+        options
+            .proxy
+            .as_ref()
+            .map(|proxy| (proxy.host.as_str(), proxy.port.as_deref())),
+        Some(("2001:db8::1", Some("8443")))
+    );
+}
+
+#[test]
+fn rejects_a_proxy_port_outside_the_valid_range() {
+    assert_eq!(
+        parse_args(&["--proxy=proxy.example:65536"]),
+        Err(CliError::InvalidOption)
+    );
+}
+
+#[test]
 fn help_short_circuits_following_invalid_options() {
     let options = parse_args(&["-h", "--bogus"]).expect("help should exit early");
 

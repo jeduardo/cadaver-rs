@@ -1,5 +1,6 @@
 #![expect(clippy::expect_used, reason = "test code")]
 #![expect(clippy::indexing_slicing, reason = "test request buffer")]
+#![expect(clippy::panic, reason = "test server thread failure")]
 
 use std::{
     io::{Read, Write},
@@ -15,11 +16,11 @@ fn options_server() -> (SocketAddr, JoinHandle<()>) {
     listener
         .set_nonblocking(true)
         .expect("set nonblocking listener");
-    let server = thread::spawn(move || serve_initial_requests(listener));
+    let server = thread::spawn(move || serve_initial_requests(&listener));
     (address, server)
 }
 
-fn serve_initial_requests(listener: TcpListener) {
+fn serve_initial_requests(listener: &TcpListener) {
     let Some(deadline) = Instant::now().checked_add(Duration::from_secs(3)) else {
         return;
     };
