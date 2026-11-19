@@ -3,6 +3,7 @@ use std::io::{self, Write};
 use time::{Duration, Month, OffsetDateTime, UtcOffset, format_description::well_known::Rfc2822};
 
 use crate::dav::{
+    locks::{Lock, LockDepth, LockScope, LockTimeout},
     path::native_path_from_uri,
     resources::{CollectionListing, Resource},
 };
@@ -48,6 +49,35 @@ pub(crate) const VERSION_TEXT: &str = concat!(
     "OpenSSL 3.0.22 25 Aug 2026 (thread-safe).\n",
 );
 
+pub(crate) fn lock_text(lock: &Lock) -> String {
+    let token = escape_terminal_controls(&lock.token);
+    let root = escape_terminal_controls(&lock.root);
+    let depth = match lock.depth {
+        LockDepth::Zero => "0",
+        LockDepth::Infinite => "infinity",
+    };
+    let scope = match lock.scope {
+        LockScope::Exclusive => "exclusive",
+        LockScope::Shared => "shared",
+    };
+    let timeout = match lock.timeout {
+        Some(LockTimeout::Infinite) => "infinite".to_owned(),
+        Some(LockTimeout::Seconds(seconds)) => format!("{seconds} seconds"),
+        Some(LockTimeout::Invalid) | None => "invalid".to_owned(),
+    };
+    let owner = lock
+        .owner
+        .as_deref()
+        .map_or_else(|| "(none)".to_owned(), escape_terminal_controls);
+    format!(
+        "Lock token <{token}>:\n  Depth {depth} on `{root}'\n  Scope: {scope}  Type: write  Timeout: {timeout}\n  Owner: {owner}\n"
+    )
+}
+
+pub(crate) fn property_name(namespace: &str, name: &str) -> String {
+    escape_terminal_controls(&format!("{namespace}{name}"))
+}
+
 pub(crate) fn collection_listing_text(listing: &CollectionListing) -> String {
     let path = escape_terminal_controls(&listing.path);
     if listing.resources.is_empty() {
@@ -67,6 +97,10 @@ fn resource_listing_line(resource: &Resource) -> String {
     let encoded_name = href.rsplit('/').next().unwrap_or("");
     let decoded_name = native_path_from_uri(encoded_name);
     let name = escape_terminal_controls(&decoded_name);
+    if let Some(failure) = &resource.failure {
+        let reason = escape_terminal_controls(&failure.reason);
+        return format!("Error: {name:<30} {} {reason}\n", failure.status);
+    }
     let modified = resource.last_modified.as_deref().map_or_else(
         || "  (unknown) ".to_owned(),
         |value| escape_terminal_controls(&format_listing_time(value)),
@@ -171,6 +205,7 @@ mod tests {
                 size: 0,
                 is_executable: false,
                 last_modified: None,
+                failure: None,
             }],
         };
 
@@ -207,6 +242,7 @@ mod tests {
                 size: 0,
                 is_executable: false,
                 last_modified: None,
+                failure: None,
             }],
         };
 

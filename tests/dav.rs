@@ -110,4 +110,26 @@ fn multistatus_parser_reads_collection_and_file_metadata() {
         file.last_modified.as_deref(),
         Some("Tue, 01 Jan 2019 00:00:00 GMT")
     );
+    assert_eq!(file.failure, None);
+}
+
+#[test]
+fn multistatus_parser_keeps_failed_required_property_status() {
+    let body = concat!(
+        "<D:multistatus xmlns:D='DAV:'>",
+        "<D:response><D:href>/collection/readme.txt</D:href>",
+        "<D:propstat><D:prop><D:getcontentlength/></D:prop>",
+        "<D:status>HTTP/1.1 403 Forbidden</D:status></D:propstat>",
+        "</D:response></D:multistatus>"
+    );
+    let resources = parse_multistatus(body.as_bytes()).expect("parse response");
+    let resource = resources.first().expect("one resource");
+
+    assert_eq!(
+        resource
+            .failure
+            .as_ref()
+            .map(|failure| (failure.status, failure.reason.as_str())),
+        Some((403, "Forbidden"))
+    );
 }

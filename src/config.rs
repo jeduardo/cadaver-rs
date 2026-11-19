@@ -531,6 +531,28 @@ impl Config {
         }
     }
 
+    pub(crate) fn property_namespace(&self) -> Option<&str> {
+        self.namespace.as_deref()
+    }
+
+    pub(crate) fn lock_owner(&self) -> Option<&str> {
+        self.lockowner.as_deref()
+    }
+
+    pub(crate) const fn lock_scope(&self) -> &'static str {
+        match self.lockscope {
+            LockScope::Exclusive => "exclusive",
+            LockScope::Shared => "shared",
+        }
+    }
+
+    pub(crate) const fn lock_depth(&self) -> &'static str {
+        match self.lockdepth {
+            LockDepth::Zero => "0",
+            LockDepth::Infinite => "infinity",
+        }
+    }
+
     fn set_debug(&mut self, value: Option<&str>) -> OptionResponse {
         let Some(value) = value else {
             return OptionResponse::Print(

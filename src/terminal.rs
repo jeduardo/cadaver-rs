@@ -349,6 +349,29 @@ impl Terminal {
             read_plain_line(prompt)
         }
     }
+
+    /// Reads a prompted line without starting the line editor.
+    #[doc = "# Errors\nReturns `TerminalError` when input or output fails."]
+    pub fn read_line_without_editor(
+        &mut self,
+        prompt: &str,
+    ) -> Result<Option<String>, TerminalError> {
+        #[cfg(feature = "readline")]
+        {
+            write_prompt("\u{1b}[?2004h")?;
+            let result = read_plain_line(prompt);
+            write_prompt("\u{1b}[?2004l")?;
+            if matches!(&result, Ok(Some(line)) if line.is_empty()) || matches!(&result, Ok(None)) {
+                write_prompt("\r")?;
+            }
+            result
+        }
+
+        #[cfg(not(feature = "readline"))]
+        {
+            self.read_line(prompt)
+        }
+    }
 }
 
 impl CredentialPrompter for Terminal {

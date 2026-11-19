@@ -31,6 +31,17 @@ pub struct Resource {
     pub is_executable: bool,
     /// HTTP modification date returned by the server.
     pub last_modified: Option<String>,
+    /// Failed status for properties required to list the resource.
+    pub failure: Option<ResourceFailure>,
+}
+
+/// A failed response status for a resource listing row.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResourceFailure {
+    /// HTTP status code.
+    pub status: u16,
+    /// HTTP reason phrase.
+    pub reason: String,
 }
 
 /// Holds one collection path and its child resources.
@@ -380,6 +391,9 @@ fn perform_resource_operation(
 ) -> Result<(), ResourceError> {
     let response = session.request_with_headers(method, uri_path, headers, &[], prompter)?;
     if (200..300).contains(&response.status) {
+        if method == "DELETE" {
+            session.remove_locks_for_path(uri_path, uri_path.ends_with('/'))?;
+        }
         Ok(())
     } else {
         Err(ResourceError::OperationStatus(response.status))
@@ -391,10 +405,17 @@ fn parse_response(response: Node<'_, '_>) -> Result<Resource, ResourceError> {
         .and_then(|node| node.text())
         .ok_or(ResourceError::MissingHref)?
         .to_owned();
+    let response_failure = child_named(response, "status")
+        .and_then(|node| node.text())
+        .and_then(parse_failure_status);
     let properties = response
         .children()
         .filter(|node| is_dav_element(*node, "propstat"))
         .find_map(successful_properties);
+    let property_failure = response
+        .children()
+        .filter(|node| is_dav_element(*node, "propstat"))
+        .find_map(required_property_failure);
     let property_nodes = properties.map_or_else(Vec::new, |node| {
         node.children().filter(Node::is_element).collect()
     });
@@ -431,6 +452,33 @@ fn parse_response(response: Node<'_, '_>) -> Result<Resource, ResourceError> {
         size,
         is_executable,
         last_modified,
+        failure: response_failure.or(property_failure),
+    })
+}
+
+fn required_property_failure(stat: Node<'_, '_>) -> Option<ResourceFailure> {
+    let status = child_named(stat, "status")?.text()?;
+    let failure = parse_failure_status(status)?;
+    let properties = child_named(stat, "prop")?;
+    properties
+        .children()
+        .any(|property| {
+            is_dav_element(property, "getcontentlength")
+                || is_dav_element(property, "getlastmodified")
+        })
+        .then_some(failure)
+}
+
+fn parse_failure_status(value: &str) -> Option<ResourceFailure> {
+    let mut parts = value.split_whitespace();
+    let _version = parts.next();
+    let status = parts.next()?.parse::<u16>().ok()?;
+    if (200..300).contains(&status) {
+        return None;
+    }
+    Some(ResourceFailure {
+        status,
+        reason: parts.collect::<Vec<_>>().join(" "),
     })
 }
 

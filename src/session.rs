@@ -30,6 +30,7 @@ use rustls_platform_verifier::Verifier;
 
 use crate::{
     config::ConnectionOptions,
+    dav::locks::{Lock, LockDepth},
     output,
     terminal::{CredentialPrompter, TerminalError},
 };
@@ -295,6 +296,7 @@ pub struct DavSession {
     connection_status_pending: bool,
     proxy: Option<ProxyAddress>,
     credentials: Option<Credentials>,
+    locks: Vec<Lock>,
 }
 
 impl DavSession {
@@ -350,6 +352,7 @@ impl DavSession {
             connection_status_pending: !options.quiet.is_on(),
             proxy,
             credentials: None,
+            locks: Vec::new(),
         };
 
         if !options.quiet.is_on() && session.host.parse::<std::net::IpAddr>().is_err() {
@@ -454,6 +457,7 @@ impl DavSession {
         let request_url = request_url(&self.base_url, path)?;
         let method = Method::from_bytes(method.as_bytes())
             .map_err(|error| SessionError::Request(error.to_string()))?;
+        let headers = self.headers_with_lock_tokens(&method, &request_url, headers)?;
         let mut credentials = self.credentials.clone();
         let mut attempts = 0_usize;
         let mut authentication_retries = 0_usize;
@@ -468,7 +472,7 @@ impl DavSession {
             let mut response = self.perform_request(
                 method.clone(),
                 request_url.clone(),
-                headers.to_vec(),
+                headers.clone(),
                 body.to_vec(),
                 credentials.clone(),
                 prompter,
@@ -590,6 +594,173 @@ impl DavSession {
         self.credentials = None;
     }
 
+    pub(crate) fn locks(&self) -> &[Lock] {
+        &self.locks
+    }
+
+    pub(crate) fn add_lock(&mut self, mut lock: Lock) -> Result<(), SessionError> {
+        let root =
+            Url::parse(&lock.root).map_err(|error| SessionError::Request(error.to_string()))?;
+        if root.origin() != self.base_url.origin()
+            || !root.username().is_empty()
+            || root.password().is_some()
+            || root.query().is_some()
+            || root.fragment().is_some()
+        {
+            return Err(SessionError::Request(
+                "lock root is not a session resource URL".to_owned(),
+            ));
+        }
+        lock.root = root.to_string();
+        if !crate::dav::locks::is_valid_token(&lock.token) {
+            return Err(SessionError::Request("invalid lock token".to_owned()));
+        }
+        self.locks
+            .retain(|stored| stored.token != lock.token || stored.root != lock.root);
+        self.locks.push(lock);
+        Ok(())
+    }
+
+    pub(crate) fn stored_lock(&self, path: &str) -> Result<Option<Lock>, SessionError> {
+        let target = Url::parse(&self.url_for_path(path)?)
+            .map_err(|error| SessionError::Request(error.to_string()))?;
+        for lock in &self.locks {
+            let root =
+                Url::parse(&lock.root).map_err(|error| SessionError::Request(error.to_string()))?;
+            if root.origin() == target.origin() && same_resource_path(root.path(), target.path()) {
+                return Ok(Some(lock.clone()));
+            }
+        }
+        Ok(None)
+    }
+
+    pub(crate) fn remove_lock(&mut self, token: &str, root: &str) {
+        self.locks
+            .retain(|lock| lock.token != token || lock.root != root);
+    }
+
+    pub(crate) fn remove_locks_for_path(
+        &mut self,
+        path: &str,
+        recursive: bool,
+    ) -> Result<(), SessionError> {
+        let target = Url::parse(&self.url_for_path(path)?)
+            .map_err(|error| SessionError::Request(error.to_string()))?;
+        let roots = self
+            .locks
+            .iter()
+            .map(|lock| {
+                Url::parse(&lock.root).map_err(|error| SessionError::Request(error.to_string()))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let locks = std::mem::take(&mut self.locks);
+        self.locks = locks
+            .into_iter()
+            .zip(roots)
+            .filter_map(|(lock, root)| {
+                let is_target = same_resource_path(root.path(), target.path());
+                let is_descendant = recursive && is_child_path(root.path(), target.path());
+                let should_remove =
+                    root.origin() == target.origin() && (is_target || is_descendant);
+                (!should_remove).then_some(lock)
+            })
+            .collect();
+        Ok(())
+    }
+
+    fn headers_with_lock_tokens(
+        &self,
+        method: &Method,
+        request_url: &Url,
+        headers: &[(String, String)],
+    ) -> Result<Vec<(String, String)>, SessionError> {
+        if headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("If"))
+        {
+            return Ok(headers.to_vec());
+        }
+        let lock_targets = match method.as_str() {
+            "PUT" | "MKCOL" => vec![(request_url.clone(), false, true, true)],
+            "LOCK" => {
+                let recursive = headers.iter().any(|(name, value)| {
+                    name.eq_ignore_ascii_case("Depth") && value.eq_ignore_ascii_case("infinity")
+                });
+                vec![(request_url.clone(), recursive, true, true)]
+            }
+            "PROPPATCH" => vec![(request_url.clone(), false, true, false)],
+            "DELETE" => vec![(request_url.clone(), true, true, true)],
+            "UNLOCK" => vec![(request_url.clone(), false, false, true)],
+            "COPY" => vec![(destination_url(headers, request_url)?, true, true, true)],
+            "MOVE" => vec![
+                (request_url.clone(), true, true, true),
+                (destination_url(headers, request_url)?, true, true, true),
+            ],
+            _ => return Ok(headers.to_vec()),
+        };
+        let lock_targets = lock_targets
+            .into_iter()
+            .map(|(url, recursive, include_resource, include_parent)| {
+                let parent = include_parent.then(|| parent_path(url.path()));
+                (url, recursive, include_resource, parent)
+            })
+            .collect::<Vec<_>>();
+        let mut condition_groups: Vec<(String, Vec<String>)> = Vec::new();
+        for lock in &self.locks {
+            let root =
+                Url::parse(&lock.root).map_err(|error| SessionError::Request(error.to_string()))?;
+            let applies =
+                lock_targets
+                    .iter()
+                    .any(|(target, recursive, include_resource, parent)| {
+                        if root.origin() != target.origin() {
+                            return false;
+                        }
+                        let matches_resource = *include_resource
+                            && (same_resource_path(root.path(), target.path())
+                                || (matches!(lock.depth, LockDepth::Infinite)
+                                    && is_child_path(target.path(), root.path()))
+                                || (*recursive && is_child_path(root.path(), target.path())));
+                        let matches_parent = parent.as_ref().is_some_and(|parent| {
+                            same_resource_path(root.path(), parent)
+                                || (matches!(lock.depth, LockDepth::Infinite)
+                                    && is_child_path(parent, root.path()))
+                        });
+                        matches_resource || matches_parent
+                    });
+            if applies {
+                if let Some((_, tokens)) = condition_groups
+                    .iter_mut()
+                    .find(|(root, _)| root == &lock.root)
+                {
+                    if !tokens.contains(&lock.token) {
+                        tokens.push(lock.token.clone());
+                    }
+                } else {
+                    condition_groups.push((lock.root.clone(), vec![lock.token.clone()]));
+                }
+            }
+        }
+        if condition_groups.is_empty() {
+            return Ok(headers.to_vec());
+        }
+        let conditions = condition_groups
+            .iter()
+            .map(|(root, tokens)| {
+                let token_conditions = tokens
+                    .iter()
+                    .map(|token| format!("<{token}>"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                format!("<{root}> ({token_conditions})")
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut request_headers = headers.to_vec();
+        request_headers.push(("If".to_owned(), conditions));
+        Ok(request_headers)
+    }
+
     fn perform_request(
         &mut self,
         method: Method,
@@ -685,6 +856,39 @@ impl DavSession {
             path: self.current_path.clone(),
         }
     }
+}
+
+fn same_resource_path(left: &str, right: &str) -> bool {
+    left.trim_end_matches('/') == right.trim_end_matches('/')
+}
+
+fn is_child_path(path: &str, parent: &str) -> bool {
+    let prefix = format!("{}/", parent.trim_end_matches('/'));
+    path.starts_with(&prefix) && !same_resource_path(path, parent)
+}
+
+fn parent_path(path: &str) -> String {
+    let path = path.trim_end_matches('/');
+    match path.rsplit_once('/') {
+        Some(("", _)) | None => "/".to_owned(),
+        Some((parent, _)) => parent.to_owned(),
+    }
+}
+
+fn destination_url(headers: &[(String, String)], request_url: &Url) -> Result<Url, SessionError> {
+    let destination = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("Destination"))
+        .map(|(_, value)| value)
+        .ok_or_else(|| SessionError::Request("missing Destination header".to_owned()))?;
+    let destination = Url::parse(destination)
+        .map_err(|_| SessionError::Request("invalid Destination URL".to_owned()))?;
+    if destination.origin() != request_url.origin() {
+        return Err(SessionError::Request(
+            "Destination URL is outside the session origin".to_owned(),
+        ));
+    }
+    Ok(destination)
 }
 
 fn session_redirect_policy() -> reqwest::redirect::Policy {
@@ -1394,7 +1598,10 @@ mod tests {
         load_pkcs12_identity, pkcs12_friendly_name, read_bounded_body, request_url,
         session_redirect_policy,
     };
-    use crate::terminal::{CredentialPrompter, TerminalError};
+    use crate::{
+        dav::locks::{Lock, LockDepth, LockScope, LockTimeout},
+        terminal::{CredentialPrompter, Terminal, TerminalError},
+    };
     use openssl::{
         asn1::{Asn1Integer, Asn1Time},
         bn::BigNum,
@@ -1404,7 +1611,7 @@ mod tests {
         rsa::Rsa,
         x509::{X509, X509NameBuilder, extension::SubjectAlternativeName},
     };
-    use reqwest::{Url, blocking::Client};
+    use reqwest::{Method, Url, blocking::Client};
     use rustls::pki_types::CertificateDer;
     use std::{
         io::{Cursor, Read, Write},
@@ -1429,6 +1636,223 @@ mod tests {
         let result = request_url(&base_url, "//attacker.example/steal");
 
         assert!(matches!(result, Err(SessionError::InvalidUrl(_))));
+    }
+
+    #[test]
+    fn rejects_lock_roots_outside_the_session_origin() {
+        let mut session = session_with_current_path("/");
+
+        let result = session.add_lock(test_lock(
+            "opaquelocktoken:foreign",
+            "https://attacker.example/resource",
+            LockDepth::Zero,
+        ));
+
+        assert!(matches!(result, Err(SessionError::Request(_))));
+        assert_eq!(0, session.locks().len());
+    }
+
+    #[test]
+    fn stored_lock_roots_are_normalized_before_header_use() {
+        let mut session = session_with_current_path("/");
+        let root = "https://dav.example/resource\r\nIf: injected";
+        let result = session.add_lock(test_lock("opaquelocktoken:root", root, LockDepth::Zero));
+
+        if result.is_ok() {
+            assert!(
+                session
+                    .locks()
+                    .first()
+                    .expect("normalized lock remains")
+                    .root
+                    .chars()
+                    .all(|character| !character.is_control())
+            );
+        } else {
+            assert_eq!(0, session.locks().len());
+        }
+    }
+
+    #[test]
+    fn copy_uses_the_destination_resource_lock_token() {
+        let mut session = session_with_current_path("/");
+        session
+            .add_lock(test_lock(
+                "opaquelocktoken:destination",
+                "https://dav.example/destination",
+                LockDepth::Zero,
+            ))
+            .expect("add destination lock");
+        let source = Url::parse("https://dav.example/source").expect("valid source URL");
+        session
+            .add_lock(test_lock(
+                "opaquelocktoken:source",
+                "https://dav.example/source",
+                LockDepth::Zero,
+            ))
+            .expect("add source lock");
+        let headers = vec![(
+            "Destination".to_owned(),
+            "https://dav.example/destination".to_owned(),
+        )];
+
+        let result = session
+            .headers_with_lock_tokens(
+                &Method::from_bytes(b"COPY").expect("valid COPY method"),
+                &source,
+                &headers,
+            )
+            .expect("build COPY headers");
+
+        assert!(result.iter().any(|(name, value)| {
+            name == "If"
+                && value == "<https://dav.example/destination> (<opaquelocktoken:destination>)"
+        }));
+
+        let move_headers = session
+            .headers_with_lock_tokens(
+                &Method::from_bytes(b"MOVE").expect("valid MOVE method"),
+                &source,
+                &headers,
+            )
+            .expect("build MOVE headers");
+        assert!(move_headers.iter().any(|(name, value)| {
+            name == "If"
+                && value.contains("<https://dav.example/source> (<opaquelocktoken:source>)")
+                && value
+                    .contains("<https://dav.example/destination> (<opaquelocktoken:destination>)")
+        }));
+    }
+
+    #[test]
+    fn same_resource_lock_tokens_share_one_required_condition_list() {
+        let mut session = session_with_current_path("/");
+        session
+            .add_lock(test_lock(
+                "opaquelocktoken:first",
+                "https://dav.example/resource",
+                LockDepth::Zero,
+            ))
+            .expect("add first lock");
+        session
+            .add_lock(test_lock(
+                "opaquelocktoken:second",
+                "https://dav.example/resource",
+                LockDepth::Zero,
+            ))
+            .expect("add second lock");
+        let target = Url::parse("https://dav.example/resource").expect("valid resource URL");
+
+        let result = session
+            .headers_with_lock_tokens(&Method::PUT, &target, &[])
+            .expect("build PUT headers");
+
+        assert!(result.iter().any(|(name, value)| {
+            name == "If"
+                && value == "<https://dav.example/resource> (<opaquelocktoken:first> <opaquelocktoken:second>)"
+        }));
+    }
+
+    #[test]
+    fn unlock_includes_an_infinite_lock_on_the_parent() {
+        let mut session = session_with_current_path("/");
+        session
+            .add_lock(test_lock(
+                "opaquelocktoken:parent",
+                "https://dav.example/collection",
+                LockDepth::Infinite,
+            ))
+            .expect("add parent lock");
+        let target =
+            Url::parse("https://dav.example/collection/lock-null").expect("valid lock-null URL");
+        let headers = vec![(
+            "Lock-Token".to_owned(),
+            "<opaquelocktoken:child>".to_owned(),
+        )];
+
+        let result = session
+            .headers_with_lock_tokens(
+                &Method::from_bytes(b"UNLOCK").expect("valid UNLOCK method"),
+                &target,
+                &headers,
+            )
+            .expect("build UNLOCK headers");
+
+        assert!(result.iter().any(|(name, value)| {
+            name == "If" && value == "<https://dav.example/collection> (<opaquelocktoken:parent>)"
+        }));
+    }
+
+    #[test]
+    fn recursive_delete_removes_descendant_locks_only() {
+        let mut session = session_with_current_path("/");
+        session
+            .add_lock(test_lock(
+                "opaquelocktoken:descendant",
+                "https://dav.example/collection/child",
+                LockDepth::Zero,
+            ))
+            .expect("add descendant lock");
+        session
+            .add_lock(test_lock(
+                "opaquelocktoken:sibling",
+                "https://dav.example/collectionary/child",
+                LockDepth::Zero,
+            ))
+            .expect("add sibling lock");
+
+        session
+            .remove_locks_for_path("/collection/", true)
+            .expect("remove collection locks");
+
+        assert_eq!(1, session.locks().len());
+        assert_eq!(
+            "opaquelocktoken:sibling",
+            session.locks().first().expect("sibling lock remains").token
+        );
+    }
+
+    #[test]
+    fn failed_unlock_keeps_the_stored_lock() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind unlock server");
+        let address = listener.local_addr().expect("get unlock server address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept unlock request");
+            let mut request = [0_u8; 2048];
+            let request_length = stream.read(&mut request).expect("read unlock request");
+            assert_ne!(request_length, 0);
+            stream
+                .write_all(
+                    b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .expect("write unlock failure");
+        });
+        let mut session = session_with_current_path("/");
+        session.base_url = Url::parse(&format!("http://{address}/")).expect("valid server URL");
+        session.host = "127.0.0.1".to_owned();
+        session.port = address.port().to_string();
+        session
+            .add_lock(test_lock(
+                "opaquelocktoken:retained",
+                &format!("http://{address}/resource"),
+                LockDepth::Zero,
+            ))
+            .expect("add stored lock");
+        let mut terminal = Terminal::new().expect("create terminal");
+
+        let result = crate::dav::locks::unlock(&mut session, "/resource", &mut terminal);
+        server.join().expect("join unlock server");
+
+        assert!(matches!(
+            result,
+            Err(crate::dav::locks::LockError::HttpStatus(500))
+        ));
+        assert!(
+            session
+                .stored_lock("/resource")
+                .expect("find stored lock")
+                .is_some()
+        );
     }
 
     #[test]
@@ -1638,6 +2062,17 @@ mod tests {
         assert!(prompt.contains("Issued by: wrong\\u{1b}[31m\\u{202e}.example\n"));
     }
 
+    fn test_lock(token: &str, root: &str, depth: LockDepth) -> Lock {
+        Lock {
+            token: token.to_owned(),
+            root: root.to_owned(),
+            depth,
+            scope: LockScope::Exclusive,
+            timeout: Some(LockTimeout::Infinite),
+            owner: None,
+        }
+    }
+
     fn session_with_current_path(current_path: &str) -> DavSession {
         install_crypto_provider().expect("install crypto provider");
         let (event_sender, event_receiver) = std::sync::mpsc::channel();
@@ -1657,6 +2092,7 @@ mod tests {
             connection_status_pending: false,
             proxy: None,
             credentials: None,
+            locks: Vec::new(),
         }
     }
 

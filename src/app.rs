@@ -1,6 +1,7 @@
 use std::{
     env,
     ffi::OsString,
+    fmt::Display,
     fs::{self, File},
     io::{self, BufRead, BufReader, IsTerminal, Write},
     path::{Path, PathBuf},
@@ -19,9 +20,9 @@ use crate::{
     command::{self, CommandInvocation},
     config::{Config, ConfigEnvironment, OptionResponse},
     dav::{
-        glob,
+        glob, locks,
         path::{PathKind, native_path_from_uri, resolve_remote_path},
-        resources, transfer,
+        properties, resources, transfer,
     },
     output,
     session::{DavSession, SessionError},
@@ -240,7 +241,9 @@ impl App {
                 Ok(LoopOutcome::Continue)
             }
             "pwd" | "cd" | "ls" | "get" | "resumeget" | "open" | "mkcol" | "delete" | "rmcol"
-            | "copy" | "move" | "rename" | "cat" | "less" | "mget" | "put" | "mput" => {
+            | "copy" | "move" | "rename" | "cat" | "less" | "mget" | "put" | "mput" | "lock"
+            | "unlock" | "discover" | "steal" | "showlocks" | "propnames" | "chexec"
+            | "propget" | "propdel" | "propset" => {
                 self.execute_remote_command(canonical_name, arguments)
             }
             "set" | "unset" | "describe" => self.execute_option(canonical_name, arguments),
@@ -322,7 +325,8 @@ impl App {
                             .and_then(|status| status.canonical_reason())
                             .unwrap_or("Unknown status");
                         write_stdout(&format!(
-                            "Listing collection `{display_path}': failed:\n{status} {reason}\n"
+                            "Listing collection `{display_path}': failed:\n{status} {}\n",
+                            output::escape_terminal_controls(reason)
                         ))?;
                     }
                     Err(error) => write_stdout(&format!("{error}\n"))?,
@@ -361,9 +365,395 @@ impl App {
             }
             "mget" => self.execute_mget(arguments)?,
             "put" | "mput" => self.execute_upload_commands(name, arguments)?,
+            "lock" | "unlock" | "discover" | "steal" | "showlocks" | "propnames" | "chexec"
+            | "propget" | "propdel" | "propset" => {
+                self.execute_properties_and_locks(name, arguments)?;
+            }
             _ => {}
         }
         Ok(LoopOutcome::Continue)
+    }
+
+    fn execute_properties_and_locks(&mut self, name: &str, arguments: &[String]) -> io::Result<()> {
+        if name == "showlocks" {
+            let session = self.session.as_ref().ok_or_else(connection_unavailable)?;
+            if session.locks().is_empty() {
+                return write_stdout("No owned locks.\n");
+            }
+            for lock in session.locks() {
+                write_stdout(&output::lock_text(lock))?;
+            }
+            return Ok(());
+        }
+
+        let path = if name == "chexec" {
+            arguments.get(1).map_or("", String::as_str)
+        } else {
+            arguments.first().map_or("", String::as_str)
+        };
+        let display_path = output::escape_terminal_controls(path);
+        let current_path = self
+            .session
+            .as_ref()
+            .ok_or_else(connection_unavailable)?
+            .current_path()
+            .to_owned();
+        let uri_path = match resolve_remote_path(&current_path, path, PathKind::Resource) {
+            Ok(path) => path,
+            Err(error) => {
+                write_stdout(&format!("{error}\n"))?;
+                return Ok(());
+            }
+        };
+
+        match name {
+            "propnames" => self.execute_property_names(&uri_path, &display_path),
+            "propget" => self.execute_property_get(
+                &uri_path,
+                &display_path,
+                arguments.get(1).map(String::as_str),
+            ),
+            "propset" | "propdel" => {
+                let value = if name == "propset" {
+                    arguments.get(2).map(String::as_str)
+                } else {
+                    None
+                };
+                self.execute_property_patch(
+                    name,
+                    &uri_path,
+                    &display_path,
+                    arguments.get(1).map_or("", String::as_str),
+                    value,
+                )
+            }
+            "chexec" => self.execute_chexec(
+                arguments.first().map_or("", String::as_str),
+                &uri_path,
+                &display_path,
+            ),
+            "lock" => self.execute_lock(&uri_path, &display_path),
+            "unlock" => self.execute_unlock(path, &uri_path, &display_path),
+            "discover" | "steal" => {
+                self.execute_lock_discovery(name, path, &uri_path, &display_path)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn execute_property_names(&mut self, uri_path: &str, display_path: &str) -> io::Result<()> {
+        write_stdout(&format!("Fetching property names for {display_path}:"))?;
+        let Some(session) = self.session.as_mut() else {
+            return Err(connection_unavailable());
+        };
+        let result = properties::fetch(
+            session,
+            uri_path,
+            &properties::PropertySelection::Names,
+            &mut self.terminal,
+        );
+        match result {
+            Ok(results) => {
+                for property in results.iter().flat_map(|result| &result.properties) {
+                    write_stdout(&format!(
+                        "\n {}",
+                        output::property_name(&property.namespace, &property.name)
+                    ))?;
+                }
+                write_stdout("\n")
+            }
+            Err(error) => write_failure_status(&error, |status| {
+                format!(" failed:\n{status} {}\n", status_reason(status))
+            }),
+        }
+    }
+
+    fn execute_property_get(
+        &mut self,
+        uri_path: &str,
+        display_path: &str,
+        name: Option<&str>,
+    ) -> io::Result<()> {
+        write_stdout(&format!("Fetching properties for `{display_path}':\n"))?;
+        let namespace = self.config.property_namespace().map(str::to_owned);
+        let selection = name.map_or(properties::PropertySelection::All, |name| {
+            properties::PropertySelection::Named {
+                namespace,
+                name: name.to_owned(),
+            }
+        });
+        let Some(session) = self.session.as_mut() else {
+            return Err(connection_unavailable());
+        };
+        match properties::fetch(session, uri_path, &selection, &mut self.terminal) {
+            Ok(results) => {
+                if let Some(name) = name {
+                    let namespace = self.config.property_namespace().unwrap_or("");
+                    let property = results
+                        .iter()
+                        .flat_map(|result| &result.properties)
+                        .find(|property| property.name == name && property.namespace == namespace);
+                    match property {
+                        Some(property)
+                            if property
+                                .status
+                                .as_ref()
+                                .is_some_and(|status| (200..300).contains(&status.code)) =>
+                        {
+                            let value = property.value.as_deref().unwrap_or("");
+                            write_stdout(&format!(
+                                "Value of {name} is: {}\n",
+                                output::escape_terminal_controls(value)
+                            ))
+                        }
+                        Some(property) if property.status.is_some() => {
+                            let status = property
+                                .status
+                                .as_ref()
+                                .ok_or_else(connection_unavailable)?;
+                            write_stdout(&format!(
+                                "Could not fetch property: {} {}\n",
+                                status.code,
+                                output::escape_terminal_controls(&status.reason)
+                            ))
+                        }
+                        _ => write_stdout(&format!("Server did not return result for {name}\n")),
+                    }
+                } else {
+                    for property in results.iter().flat_map(|result| &result.properties) {
+                        let property_name =
+                            output::property_name(&property.namespace, &property.name);
+                        match property.status.as_ref() {
+                            Some(status) if !(200..300).contains(&status.code) => {
+                                write_stdout(&format!(
+                                    "-- failed for {property_name}: {}\n",
+                                    output::escape_terminal_controls(&status.reason)
+                                ))?;
+                            }
+                            _ => {
+                                let value = property.value.as_deref().unwrap_or("");
+                                let value = value.trim_matches([' ', '\r', '\n', '\t']);
+                                write_stdout(&format!(
+                                    "• {property_name} = {}\n",
+                                    output::escape_terminal_controls(value)
+                                ))?;
+                            }
+                        }
+                    }
+                    Ok(())
+                }
+            }
+            Err(error) => write_failure_status(&error, |status| {
+                format!(
+                    "Could not fetch property: {status} {}\n",
+                    status_reason(status)
+                )
+            }),
+        }
+    }
+
+    fn execute_property_patch(
+        &mut self,
+        name: &str,
+        uri_path: &str,
+        display_path: &str,
+        property_name: &str,
+        value: Option<&str>,
+    ) -> io::Result<()> {
+        let verb = if name == "propset" {
+            "Setting property on"
+        } else {
+            "Deleting property on"
+        };
+        write_stdout(&format!("{verb} `{display_path}': "))?;
+        let namespace = self.config.property_namespace().map(str::to_owned);
+        let Some(session) = self.session.as_mut() else {
+            return Err(connection_unavailable());
+        };
+        match properties::patch(
+            session,
+            uri_path,
+            namespace.as_deref(),
+            property_name,
+            value,
+            &mut self.terminal,
+        ) {
+            Ok(()) => write_stdout("succeeded.\n"),
+            Err(error) => write_failure_status(&error, |status| {
+                format!("failed:\n{status} {}\n", status_reason(status))
+            }),
+        }
+    }
+
+    fn execute_chexec(
+        &mut self,
+        value: &str,
+        uri_path: &str,
+        display_path: &str,
+    ) -> io::Result<()> {
+        if !matches!(value, "+" | "-") {
+            return write_stdout(&format!(
+                "Use:\n   chexec + {display_path}   to make the resource executable\nor chexec - {display_path}   to make the resource unexecutable\n"
+            ));
+        }
+        write_stdout(&format!("Setting isexecutable `{display_path}': "))?;
+        let Some(session) = self.session.as_mut() else {
+            return Err(connection_unavailable());
+        };
+        let options = session.request("OPTIONS", uri_path, &[], &mut self.terminal);
+        let response = match options {
+            Ok(response) if (200..300).contains(&response.status) => response,
+            Ok(response) => {
+                return write_stdout(&format!(
+                    "failed:\n{} {}\n",
+                    response.status,
+                    status_reason(response.status)
+                ));
+            }
+            Err(error) => return write_stdout(&format!("failed:\n{error}\n")),
+        };
+        let supports_executable = response.header("DAV").is_some_and(|header| {
+            header.split(',').any(|capability| {
+                capability.trim().trim_matches(['<', '>']) == "http://apache.org/dav/propset/fs/1"
+            })
+        });
+        if !supports_executable {
+            return write_stdout(
+                "failed:\nThe server does not support the 'isexecutable' property.\n",
+            );
+        }
+        let executable_value = if value == "+" { "T" } else { "F" };
+        match properties::patch(
+            session,
+            uri_path,
+            Some("http://apache.org/dav/props/"),
+            "executable",
+            Some(executable_value),
+            &mut self.terminal,
+        ) {
+            Ok(()) => write_stdout("succeeded.\n"),
+            Err(error) => write_failure_status(&error, |status| {
+                format!("failed:\n{status} {}\n", status_reason(status))
+            }),
+        }
+    }
+
+    fn execute_lock(&mut self, uri_path: &str, display_path: &str) -> io::Result<()> {
+        let Some(session) = self.session.as_mut() else {
+            return Err(connection_unavailable());
+        };
+        let resource = match resources::inspect_resource(session, uri_path, &mut self.terminal) {
+            Ok(resource) => resource,
+            Err(error) => {
+                write_stdout(&format!("Locking `{display_path}': failed:\n{error}\n"))?;
+                return Ok(());
+            }
+        };
+        let is_collection = resource.as_ref().is_some_and(|item| item.is_collection);
+        let lock_path = resource
+            .as_ref()
+            .filter(|item| item.is_collection)
+            .map_or_else(|| uri_path.to_owned(), |item| item.href.clone());
+        let verb = if is_collection {
+            "Locking collection"
+        } else {
+            "Locking"
+        };
+        write_stdout(&format!("{verb} `{display_path}': "))?;
+        let scope = self.config.lock_scope();
+        let depth = self.config.lock_depth();
+        let owner = self.config.lock_owner().map(str::to_owned);
+        match locks::create(
+            session,
+            &lock_path,
+            is_collection,
+            scope,
+            depth,
+            owner.as_deref(),
+            &mut self.terminal,
+        ) {
+            Ok(_) => write_stdout("succeeded.\n"),
+            Err(error) => write_lock_failure(error),
+        }
+    }
+
+    fn execute_unlock(
+        &mut self,
+        _path: &str,
+        uri_path: &str,
+        display_path: &str,
+    ) -> io::Result<()> {
+        let Some(session) = self.session.as_mut() else {
+            return Err(connection_unavailable());
+        };
+        let stored = session
+            .stored_lock(uri_path)
+            .map_err(io::Error::other)?
+            .is_some();
+        let separator = if stored { " " } else { "" };
+        write_stdout(&format!("Unlocking `{display_path}':{separator}"))?;
+        io::stdout().flush()?;
+        match locks::unlock(session, uri_path, &mut self.terminal) {
+            Ok(true) if stored => write_stdout("succeeded.\n"),
+            Ok(true) => write_unlock_prompt_result(),
+            Ok(false) => Ok(()),
+            Err(error) => write_lock_failure(error),
+        }
+    }
+
+    fn execute_lock_discovery(
+        &mut self,
+        name: &str,
+        _path: &str,
+        uri_path: &str,
+        display_path: &str,
+    ) -> io::Result<()> {
+        let verb = if name == "discover" {
+            "Discovering locks on"
+        } else {
+            "Stealing locks on"
+        };
+        write_stdout(&format!("{verb} `{display_path}':"))?;
+        let Some(session) = self.session.as_mut() else {
+            return Err(connection_unavailable());
+        };
+        match locks::discover(session, uri_path, &mut self.terminal) {
+            Ok(results) => {
+                let mut found = false;
+                for result in results {
+                    if let Some((status, reason)) = result.status {
+                        write_stdout(&format!(
+                            "\nFailed on {}: {status} {}",
+                            output::escape_terminal_controls(&result.href),
+                            output::escape_terminal_controls(&reason)
+                        ))?;
+                    }
+                    for mut lock in result.locks {
+                        found = true;
+                        if name == "steal" {
+                            if reqwest::Url::parse(&lock.root).is_err() {
+                                lock.root =
+                                    session.url_for_path(&lock.root).map_err(io::Error::other)?;
+                            }
+                            write_stdout(&format!(
+                                "\n{}: <{}>\n",
+                                output::escape_terminal_controls(&lock.root),
+                                output::escape_terminal_controls(&lock.token)
+                            ))?;
+                            session.add_lock(lock).map_err(io::Error::other)?;
+                        } else {
+                            write_stdout(&format!("\n{}", output::lock_text(&lock)))?;
+                        }
+                    }
+                }
+                if found {
+                    Ok(())
+                } else {
+                    write_stdout(" no locks found.\n")
+                }
+            }
+            Err(error) => write_lock_discovery_failure(error),
+        }
     }
 
     fn execute_option(&mut self, name: &str, arguments: &[String]) -> io::Result<LoopOutcome> {
@@ -606,6 +996,10 @@ impl App {
             match transfer::upload(session, local_path, &remote_path, terminal) {
                 Ok(summary) if summary.authentication_retries > 0 => {
                     write_stdout("Retrying: succeeded.\n")?;
+                }
+                Ok(summary) if io::stdin().is_terminal() => {
+                    write_stdout(&upload_progress(summary.bytes_uploaded))?;
+                    write_stdout(" succeeded.\n")?;
                 }
                 Ok(_) => write_stdout("\n succeeded.\n")?,
                 Err(transfer::TransferError::HttpStatus { status, .. }) => {
@@ -1154,6 +1548,14 @@ impl App {
     }
 }
 
+fn upload_progress(bytes_uploaded: u64) -> String {
+    let empty_bar = " ".repeat(30);
+    let completed_bar = "=".repeat(29);
+    format!(
+        "\n\rProgress: [{empty_bar}]   0.0% of {bytes_uploaded} bytes\rProgress: [{completed_bar}>] 100.0% of {bytes_uploaded} bytes"
+    )
+}
+
 fn failed_transfer_progress(response_size: u64) -> String {
     let empty_bar = " ".repeat(30);
     let complete_bar = format!("{}>", "=".repeat(29));
@@ -1188,6 +1590,82 @@ fn write_pair_operation(
     let destination = native_uri_path(destination);
     write_stdout(&format!("{verb} `{source}' to `{destination}': "))?;
     write_operation_result(result)
+}
+
+trait HttpStatusError {
+    fn http_status(&self) -> Option<u16>;
+}
+
+impl HttpStatusError for properties::PropertyError {
+    fn http_status(&self) -> Option<u16> {
+        match self {
+            Self::HttpStatus(status) => Some(*status),
+            _ => None,
+        }
+    }
+}
+
+impl HttpStatusError for locks::LockError {
+    fn http_status(&self) -> Option<u16> {
+        match self {
+            Self::HttpStatus(status) => Some(*status),
+            _ => None,
+        }
+    }
+}
+
+fn write_failure_status<E: Display + HttpStatusError>(
+    error: &E,
+    format_http: impl FnOnce(u16) -> String,
+) -> io::Result<()> {
+    match error.http_status() {
+        Some(status) => write_stdout(&format_http(status)),
+        None => write_stdout(&format!("failed:\n{error}\n")),
+    }
+}
+
+fn write_lock_failure(error: locks::LockError) -> io::Result<()> {
+    match error {
+        locks::LockError::HttpStatus(status) => {
+            write_stdout(&format!("failed:\n{status} {}\n", status_reason(status)))
+        }
+        locks::LockError::Redirect(url) => write_stdout(&format!(
+            "redirect to {}\n",
+            output::escape_terminal_controls(&url)
+        )),
+        error => write_stdout(&format!("failed:\n{error}\n")),
+    }
+}
+
+fn write_unlock_prompt_result() -> io::Result<()> {
+    #[cfg(feature = "readline")]
+    {
+        write_stdout("\r succeeded.\n")
+    }
+    #[cfg(not(feature = "readline"))]
+    {
+        write_stdout(" succeeded.\n")
+    }
+}
+
+fn write_lock_discovery_failure(error: locks::LockError) -> io::Result<()> {
+    match error {
+        locks::LockError::HttpStatus(status) => {
+            write_stdout(&format!(" failed:\n{status} {}\n", status_reason(status)))
+        }
+        locks::LockError::Redirect(url) => write_stdout(&format!(
+            " redirect to {}\n",
+            output::escape_terminal_controls(&url)
+        )),
+        error => write_stdout(&format!(" failed:\n{error}\n")),
+    }
+}
+
+fn status_reason(status: u16) -> &'static str {
+    reqwest::StatusCode::from_u16(status)
+        .ok()
+        .and_then(|status| status.canonical_reason())
+        .unwrap_or("Unknown status")
 }
 
 fn write_operation_result(result: Result<(), resources::ResourceError>) -> io::Result<()> {
