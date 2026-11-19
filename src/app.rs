@@ -22,7 +22,7 @@ use crate::{
     dav::{
         glob, locks,
         path::{PathKind, native_path_from_uri, resolve_remote_path},
-        properties, resources, transfer,
+        properties, resources, search, transfer, versioning,
     },
     output,
     session::{DavSession, SessionError},
@@ -243,7 +243,8 @@ impl App {
             "pwd" | "cd" | "ls" | "get" | "resumeget" | "open" | "mkcol" | "delete" | "rmcol"
             | "copy" | "move" | "rename" | "cat" | "less" | "mget" | "put" | "mput" | "lock"
             | "unlock" | "discover" | "steal" | "showlocks" | "propnames" | "chexec"
-            | "propget" | "propdel" | "propset" => {
+            | "propget" | "propdel" | "propset" | "search" | "version" | "checkin" | "checkout"
+            | "uncheckout" | "history" | "label" => {
                 self.execute_remote_command(canonical_name, arguments)
             }
             "set" | "unset" | "describe" => self.execute_option(canonical_name, arguments),
@@ -369,9 +370,81 @@ impl App {
             | "propget" | "propdel" | "propset" => {
                 self.execute_properties_and_locks(name, arguments)?;
             }
+            "search" => self.execute_search(arguments)?,
+            "version" | "checkin" | "checkout" | "uncheckout" | "history" | "label" => {
+                self.execute_versioning_commands(name, arguments)?;
+            }
             _ => {}
         }
         Ok(LoopOutcome::Continue)
+    }
+
+    fn execute_versioning_commands(&mut self, name: &str, arguments: &[String]) -> io::Result<()> {
+        let label_action = arguments.get(1).map_or("", String::as_str);
+        if name == "label"
+            && !["add", "remove", "set"]
+                .iter()
+                .any(|action| action.eq_ignore_ascii_case(label_action))
+        {
+            return write_stdout(&invalid_label_action_message(label_action));
+        }
+
+        let remote_path = arguments.first().map_or("", String::as_str);
+        let current_path = self
+            .session
+            .as_ref()
+            .ok_or_else(connection_unavailable)?
+            .current_path()
+            .to_owned();
+        let uri_path = match resolve_remote_path(&current_path, remote_path, PathKind::Collection) {
+            Ok(path) => path,
+            Err(error) => {
+                write_stdout(&format!("{error}\n"))?;
+                return Ok(());
+            }
+        };
+        let display_path = output::escape_terminal_controls(&native_uri_path(&uri_path));
+        let (verb, method) = match name {
+            "version" => ("Versioning", "VERSION-CONTROL"),
+            "checkin" => ("Checking in", "CHECKIN"),
+            "checkout" => ("Checking out", "CHECKOUT"),
+            "uncheckout" => ("Cancelling check out of", "UNCHECKOUT"),
+            "history" => ("Version history of", "REPORT"),
+            "label" => ("Labelling", "LABEL"),
+            _ => return Ok(()),
+        };
+        write_stdout(&format!("{verb} `{display_path}':"))?;
+
+        let result = if name == "history" {
+            self.session
+                .as_mut()
+                .ok_or_else(connection_unavailable)
+                .and_then(|session| {
+                    versioning::history(session, &uri_path, &mut self.terminal)
+                        .map_err(|error| io::Error::other(error.to_string()))
+                })
+                .and_then(|entries| versioning::history_text(&entries).map_err(io::Error::other))
+        } else if name == "label" {
+            let session = self.session.as_mut().ok_or_else(connection_unavailable)?;
+            versioning::request_label(
+                session,
+                &uri_path,
+                label_action,
+                arguments.get(2).map_or("", String::as_str),
+                &mut self.terminal,
+            )
+            .map(|()| " succeeded.\n".to_owned())
+            .map_err(|error| io::Error::other(error.to_string()))
+        } else {
+            let session = self.session.as_mut().ok_or_else(connection_unavailable)?;
+            versioning::request_action(session, method, &uri_path, &mut self.terminal)
+                .map(|()| " succeeded.\n".to_owned())
+                .map_err(|error| io::Error::other(error.to_string()))
+        };
+        match result {
+            Ok(text) => write_stdout(&text),
+            Err(error) => write_stdout(&format!(" failed:\n{error}\n")),
+        }
     }
 
     fn execute_properties_and_locks(&mut self, name: &str, arguments: &[String]) -> io::Result<()> {
@@ -439,6 +512,104 @@ impl App {
             }
             _ => Ok(()),
         }
+    }
+
+    fn execute_search(&mut self, arguments: &[String]) -> io::Result<()> {
+        let mut expanded_arguments = Vec::new();
+        for argument in arguments {
+            let (expanded, _, _) = self.expand_remote_argument(argument)?;
+            expanded_arguments.extend(expanded);
+        }
+        let query = search::query_text(&expanded_arguments);
+        write_stdout(&format!(
+            "Using query: {}, ",
+            output::escape_terminal_controls(&query)
+        ))?;
+        let current_path = self
+            .session
+            .as_ref()
+            .ok_or_else(connection_unavailable)?
+            .current_path()
+            .to_owned();
+        let depth = self.config.search_depth();
+        let include_dead = self.config.search_all_enabled();
+        let (ascending, descending) = self.config.search_order();
+        let result = {
+            let session = self.session.as_mut().ok_or_else(connection_unavailable)?;
+            search::fetch(
+                session,
+                &current_path,
+                search::SearchOptions {
+                    query: &query,
+                    depth,
+                    include_dead_properties: include_dead,
+                    ascending,
+                    descending,
+                },
+                &mut self.terminal,
+            )
+        };
+        let results = match result {
+            Ok(results) => results,
+            Err(error) => return write_stdout(&format!(" failed:\n{error}\n")),
+        };
+        #[cfg(feature = "readline")]
+        {
+            Self::display_search_results(&results)
+        }
+        #[cfg(not(feature = "readline"))]
+        {
+            let pager_exit_prompt = format!("dav:{current_path}> ");
+            Self::display_search_results(&results, &mut self.terminal, &pager_exit_prompt)
+        }
+    }
+
+    fn display_search_results(
+        results: &[search::SearchResult],
+        #[cfg(not(feature = "readline"))] terminal: &mut Terminal,
+        #[cfg(not(feature = "readline"))] pager_exit_prompt: &str,
+    ) -> io::Result<()> {
+        #[cfg(not(feature = "readline"))]
+        let mut show_pager_exit_prompt = false;
+        for (index, result) in results.iter().enumerate() {
+            let number = index.saturating_add(1);
+            if index % 15 == 0 {
+                write_stdout(&search::result_heading(results.len(), number))?;
+            }
+            write_stdout(&search::result_line(result, number))?;
+            for property in &result.dead_properties {
+                write_stdout(&search::dead_property_line(property))?;
+            }
+            if index % 15 == 14 {
+                write_stdout("-- Enter to More, 'q' to QUIT --\n")?;
+                let more = {
+                    #[cfg(feature = "readline")]
+                    {
+                        Terminal::read_line_without_prompt()
+                    }
+                    #[cfg(not(feature = "readline"))]
+                    {
+                        terminal.read_line_without_prompt()
+                    }
+                };
+                if more
+                    .map_err(io::Error::other)?
+                    .is_none_or(|line| line.starts_with('q'))
+                {
+                    #[cfg(not(feature = "readline"))]
+                    {
+                        show_pager_exit_prompt = true;
+                    }
+                    break;
+                }
+            }
+        }
+        write_stdout(" succeeded.\n")?;
+        #[cfg(not(feature = "readline"))]
+        if show_pager_exit_prompt {
+            write_stdout(pager_exit_prompt)?;
+        }
+        Ok(())
     }
 
     fn execute_property_names(&mut self, uri_path: &str, display_path: &str) -> io::Result<()> {
@@ -2218,6 +2389,13 @@ const fn command_spec_entry(
     }
 }
 
+fn invalid_label_action_message(action: &str) -> String {
+    format!(
+        "Invalid action `{}' given.\n",
+        output::escape_terminal_controls(action)
+    )
+}
+
 fn command_spec(name: &str) -> Option<CommandSpec> {
     COMMAND_SPECS.iter().find(|spec| spec.name == name).copied()
 }
@@ -2322,8 +2500,16 @@ fn report_io_error(error: &io::Error) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::{
-        is_windows_unsafe_filename, local_name_from_uri, lowercase_percent_escapes, url_error,
+        invalid_label_action_message, is_windows_unsafe_filename, local_name_from_uri,
+        lowercase_percent_escapes, url_error,
     };
+
+    #[test]
+    fn invalid_label_action_message_escapes_terminal_controls() {
+        let message = invalid_label_action_message("invalid\u{1b}[2J");
+
+        assert_eq!("Invalid action `invalid\\u{1b}[2J' given.\n", message);
+    }
 
     #[test]
     fn percent_escapes_use_lowercase_hex_for_uri_output() {
