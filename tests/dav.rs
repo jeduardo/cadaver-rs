@@ -2,7 +2,7 @@
 
 use cadaver::dav::{
     path::{PathKind, resolve_remote_path},
-    resources::{ResourceError, parse_multistatus},
+    resources::{ResourceError, VersionControlState, parse_multistatus},
     transfer::TransferError,
 };
 
@@ -94,6 +94,7 @@ fn multistatus_parser_reads_collection_and_file_metadata() {
         "<D:propstat><D:prop><D:resourcetype/>",
         "<D:getcontentlength>15</D:getcontentlength>",
         "<D:getlastmodified>Tue, 01 Jan 2019 00:00:00 GMT</D:getlastmodified>",
+        "<D:checked-out>/collection/readme.txt</D:checked-out>",
         "<A:executable>T</A:executable>",
         "</D:prop><D:status>HTTP/1.1 200 OK</D:status>",
         "</D:propstat></D:response></D:multistatus>"
@@ -106,6 +107,10 @@ fn multistatus_parser_reads_collection_and_file_metadata() {
     assert!(!file.is_collection);
     assert_eq!(file.size, 15);
     assert!(file.is_executable);
+    assert_eq!(
+        file.version_control_state,
+        Some(VersionControlState::CheckedOut)
+    );
     assert_eq!(
         file.last_modified.as_deref(),
         Some("Tue, 01 Jan 2019 00:00:00 GMT")

@@ -689,6 +689,9 @@ impl DavSession {
                 vec![(request_url.clone(), recursive, true, true)]
             }
             "PROPPATCH" => vec![(request_url.clone(), false, true, false)],
+            "VERSION-CONTROL" | "CHECKIN" | "CHECKOUT" | "UNCHECKOUT" => {
+                vec![(request_url.clone(), false, true, false)]
+            }
             "DELETE" => vec![(request_url.clone(), true, true, true)],
             "UNLOCK" => vec![(request_url.clone(), false, false, true)],
             "COPY" => vec![(destination_url(headers, request_url)?, true, true, true)],

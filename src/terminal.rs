@@ -372,6 +372,36 @@ impl Terminal {
             self.read_line(prompt)
         }
     }
+
+    #[cfg(feature = "readline")]
+    pub(crate) fn read_line_without_prompt() -> Result<Option<String>, TerminalError> {
+        read_plain_input()
+    }
+
+    #[cfg(not(feature = "readline"))]
+    pub(crate) fn read_line_without_prompt(&mut self) -> Result<Option<String>, TerminalError> {
+        #[cfg(unix)]
+        {
+            if let Some(line) = self.pending_input_lines.pop_front() {
+                return Ok(Some(line));
+            }
+            match self
+                .input_events
+                .recv()
+                .map_err(|_| TerminalError::InputClosed)?
+            {
+                InputEvent::Line(line) => Ok(Some(line)),
+                InputEvent::Eof => Ok(None),
+                InputEvent::Signal(signal) => Err(TerminalError::Signal(signal)),
+                InputEvent::Error(error) => Err(TerminalError::Io(error)),
+            }
+        }
+
+        #[cfg(all(not(feature = "readline"), not(unix)))]
+        {
+            read_plain_input()
+        }
+    }
 }
 
 impl CredentialPrompter for Terminal {

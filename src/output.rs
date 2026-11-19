@@ -5,7 +5,7 @@ use time::{Duration, Month, OffsetDateTime, UtcOffset, format_description::well_
 use crate::dav::{
     locks::{Lock, LockDepth, LockScope, LockTimeout},
     path::native_path_from_uri,
-    resources::{CollectionListing, Resource},
+    resources::{CollectionListing, Resource, VersionControlState},
 };
 
 pub(crate) const HELP_TEXT: &str = concat!(
@@ -92,6 +92,11 @@ pub(crate) fn collection_listing_text(listing: &CollectionListing) -> String {
 
 fn resource_listing_line(resource: &Resource) -> String {
     let kind = if resource.is_collection { "Coll:" } else { "" };
+    let vcr_char = match resource.version_control_state {
+        Some(VersionControlState::CheckedIn) => '>',
+        Some(VersionControlState::CheckedOut) => '<',
+        None => ' ',
+    };
     let exec_char = if resource.is_executable { '*' } else { ' ' };
     let href = resource.href.trim_end_matches('/');
     let encoded_name = href.rsplit('/').next().unwrap_or("");
@@ -107,8 +112,12 @@ fn resource_listing_line(resource: &Resource) -> String {
     );
     format!(
         "{:>5} {}{}{:<29} {:>10}  {}\n",
-        kind, ' ', exec_char, name, resource.size, modified
+        kind, vcr_char, exec_char, name, resource.size, modified
     )
+}
+
+pub(crate) fn search_result_time(value: Option<&str>) -> String {
+    value.map_or_else(|| "  (unknown) ".to_owned(), format_listing_time)
 }
 
 fn format_listing_time(value: &str) -> String {
@@ -204,6 +213,7 @@ mod tests {
                 is_collection: false,
                 size: 0,
                 is_executable: false,
+                version_control_state: None,
                 last_modified: None,
                 failure: None,
             }],
@@ -241,6 +251,7 @@ mod tests {
                 is_collection: false,
                 size: 0,
                 is_executable: false,
+                version_control_state: None,
                 last_modified: None,
                 failure: None,
             }],

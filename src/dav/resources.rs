@@ -14,9 +14,19 @@ use super::path::{PathError, PathKind, resolve_remote_path};
 const PROPFIND_BODY: &[u8] = concat!(
     "<D:propfind xmlns:D='DAV:' xmlns:A='http://apache.org/dav/props/'>",
     "<D:prop><D:getcontentlength/><D:getlastmodified/>",
-    "<D:resourcetype/><A:executable/></D:prop></D:propfind>"
+    "<D:resourcetype/><D:checked-in/><D:checked-out/>",
+    "<A:executable/></D:prop></D:propfind>"
 )
 .as_bytes();
+
+/// Shows whether a version-controlled resource is checked in or out.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum VersionControlState {
+    /// The resource has a checked-in version.
+    CheckedIn,
+    /// The resource is checked out.
+    CheckedOut,
+}
 
 /// Holds the metadata cadaver displays for one `WebDAV` resource.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -29,6 +39,8 @@ pub struct Resource {
     pub size: u64,
     /// Whether the server marks the resource executable.
     pub is_executable: bool,
+    /// Version control state returned by the server.
+    pub version_control_state: Option<VersionControlState>,
     /// HTTP modification date returned by the server.
     pub last_modified: Option<String>,
     /// Failed status for properties required to list the resource.
@@ -440,6 +452,19 @@ fn parse_response(response: Node<'_, '_>) -> Result<Resource, ResourceError> {
         .find(|node| is_element(**node, "http://apache.org/dav/props/", "executable"))
         .and_then(Node::text)
         .is_some_and(|value| value.eq_ignore_ascii_case("T"));
+    let version_control_state = if property_nodes
+        .iter()
+        .any(|node| is_dav_element(*node, "checked-in"))
+    {
+        Some(VersionControlState::CheckedIn)
+    } else if property_nodes
+        .iter()
+        .any(|node| is_dav_element(*node, "checked-out"))
+    {
+        Some(VersionControlState::CheckedOut)
+    } else {
+        None
+    };
     let last_modified = property_nodes
         .iter()
         .find(|node| is_dav_element(**node, "getlastmodified"))
@@ -451,6 +476,7 @@ fn parse_response(response: Node<'_, '_>) -> Result<Resource, ResourceError> {
         is_collection,
         size,
         is_executable,
+        version_control_state,
         last_modified,
         failure: response_failure.or(property_failure),
     })

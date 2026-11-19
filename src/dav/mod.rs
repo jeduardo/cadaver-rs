@@ -8,5 +8,9 @@ pub mod path;
 pub(crate) mod properties;
 /// `WebDAV` navigation and collection listing.
 pub mod resources;
+/// `WebDAV` SEARCH requests and responses.
+pub(crate) mod search;
 /// `WebDAV` file transfers.
 pub mod transfer;
+/// `WebDAV` version reports and operations.
+pub(crate) mod versioning;

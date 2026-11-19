@@ -553,6 +553,22 @@ impl Config {
         }
     }
 
+    pub(crate) const fn search_depth(&self) -> &'static str {
+        match self.searchdepth {
+            SearchDepth::Zero => "0",
+            SearchDepth::One => "1",
+            SearchDepth::Infinite => "infinity",
+        }
+    }
+
+    pub(crate) const fn search_all_enabled(&self) -> bool {
+        self.searchall.is_on()
+    }
+
+    pub(crate) fn search_order(&self) -> (Option<&str>, Option<&str>) {
+        (self.searchorder.as_deref(), self.searchdorder.as_deref())
+    }
+
     fn set_debug(&mut self, value: Option<&str>) -> OptionResponse {
         let Some(value) = value else {
             return OptionResponse::Print(
