@@ -539,6 +539,18 @@ impl Config {
         self.lockowner.as_deref()
     }
 
+    pub(crate) fn editor(&self) -> Option<&str> {
+        self.editor.as_deref()
+    }
+
+    pub(crate) fn pager(&self) -> Option<&str> {
+        self.pager.as_deref()
+    }
+
+    pub(crate) const fn utf8_enabled(&self) -> bool {
+        self.utf8.is_on()
+    }
+
     pub(crate) const fn lock_scope(&self) -> &'static str {
         match self.lockscope {
             LockScope::Exclusive => "exclusive",

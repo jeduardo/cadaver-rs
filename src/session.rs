@@ -361,7 +361,8 @@ impl DavSession {
         if !options.quiet.is_on() {
             prompter.display_message("Connecting to server... ")?;
         }
-        let response = session.request("OPTIONS", "", &[], prompter)?;
+        let response =
+            session.request_with_headers_retry_message("OPTIONS", "", &[], &[], prompter, None)?;
         session.report_connected(prompter)?;
         if !(200..300).contains(&response.status) {
             return Err(SessionError::HttpStatus {
@@ -376,12 +377,13 @@ impl DavSession {
             "</D:propfind>"
         )
         .as_bytes();
-        let probe = session.request_with_headers(
+        let probe = session.request_with_headers_retry_message(
             "PROPFIND",
             "",
             &[("Depth".to_owned(), "0".to_owned())],
             body,
             prompter,
+            None,
         )?;
         session.dav_enabled = probe.status == 207;
         if !session.dav_enabled {
@@ -412,7 +414,14 @@ impl DavSession {
         body: &[u8],
         prompter: &mut impl CredentialPrompter,
     ) -> Result<DavResponse, SessionError> {
-        self.request_with_headers(method, path, &[], body, prompter)
+        self.request_with_headers_retry_message(
+            method,
+            path,
+            &[],
+            body,
+            prompter,
+            Some("Retrying: "),
+        )
     }
 
     #[doc = concat!(
@@ -427,7 +436,14 @@ impl DavSession {
         prompter: &mut impl CredentialPrompter,
         retry_message: &str,
     ) -> Result<DavResponse, SessionError> {
-        self.request_with_headers_retry_message(method, path, &[], body, prompter, retry_message)
+        self.request_with_headers_retry_message(
+            method,
+            path,
+            &[],
+            body,
+            prompter,
+            Some(retry_message),
+        )
     }
 
     #[doc = concat!(
@@ -442,7 +458,14 @@ impl DavSession {
         body: &[u8],
         prompter: &mut impl CredentialPrompter,
     ) -> Result<DavResponse, SessionError> {
-        self.request_with_headers_retry_message(method, path, headers, body, prompter, "Retrying: ")
+        self.request_with_headers_retry_message(
+            method,
+            path,
+            headers,
+            body,
+            prompter,
+            Some("Retrying: "),
+        )
     }
 
     fn request_with_headers_retry_message(
@@ -452,7 +475,7 @@ impl DavSession {
         headers: &[(String, String)],
         body: &[u8],
         prompter: &mut impl CredentialPrompter,
-        retry_message: &str,
+        retry_message: Option<&str>,
     ) -> Result<DavResponse, SessionError> {
         let request_url = request_url(&self.base_url, path)?;
         let method = Method::from_bytes(method.as_bytes())
@@ -494,7 +517,7 @@ impl DavSession {
                 }
             }
             if attempts >= AUTHENTICATION_RETRIES {
-                if credentials.is_some() {
+                if retry_message.is_some() {
                     prompter.display_message("Retrying: ")?;
                 }
                 self.credentials = None;
@@ -502,7 +525,9 @@ impl DavSession {
                     path: self.current_path.clone(),
                 });
             }
-            if credentials.is_some() {
+            if credentials.is_some()
+                && let Some(retry_message) = retry_message
+            {
                 prompter.display_message(retry_message)?;
             }
             prompter.display_message(&format!(

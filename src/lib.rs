@@ -10,6 +10,7 @@ pub mod command;
 pub mod config;
 /// `WebDAV` path and resource operations.
 pub mod dav;
+mod local;
 mod output;
 /// `WebDAV` session setup and requests.
 pub mod session;

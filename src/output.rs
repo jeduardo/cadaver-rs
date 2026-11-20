@@ -169,22 +169,40 @@ fn month_abbreviation(month: Month) -> &'static str {
 pub(crate) fn escape_terminal_controls(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
     for character in value.chars() {
-        if character.is_control()
-            || matches!(
-                character,
-                '\u{061c}'
-                    | '\u{200e}'
-                    | '\u{200f}'
-                    | '\u{202a}'..='\u{202e}'
-                    | '\u{2066}'..='\u{2069}'
-            )
-        {
+        if is_terminal_control(character) {
             escaped.extend(character.escape_default());
         } else {
             escaped.push(character);
         }
     }
     escaped
+}
+
+pub(crate) fn escape_terminal_content(value: &[u8]) -> String {
+    let value = String::from_utf8_lossy(value);
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        if matches!(character, '\n' | '\t') {
+            escaped.push(character);
+        } else if is_terminal_control(character) {
+            escaped.extend(character.escape_default());
+        } else {
+            escaped.push(character);
+        }
+    }
+    escaped
+}
+
+fn is_terminal_control(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '\u{061c}'
+                | '\u{200e}'
+                | '\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2066}'..='\u{2069}'
+        )
 }
 
 pub(crate) fn write_stdout(text: &str) -> io::Result<()> {
@@ -201,8 +219,16 @@ pub(crate) fn write_stderr(text: &str) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{collection_listing_text, format_listing_time};
+    use super::{collection_listing_text, escape_terminal_content, format_listing_time};
     use crate::dav::resources::{CollectionListing, Resource};
+
+    #[test]
+    fn terminal_content_keeps_line_breaks_and_escapes_controls() {
+        assert_eq!(
+            "row 1\n\trow 2\\r\\u{1b}[2J\\u{202e}",
+            escape_terminal_content("row 1\n\trow 2\r\u{1b}[2J\u{202e}".as_bytes())
+        );
+    }
 
     #[test]
     fn collection_listing_decodes_the_final_native_path_component() {
