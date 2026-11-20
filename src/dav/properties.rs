@@ -297,7 +297,11 @@ fn valid_property_name(name: &str) -> bool {
     };
     (first == '_' || first.is_alphabetic())
         && characters.all(|character| {
-            character == '_' || character == '-' || character == '.' || character.is_alphanumeric()
+            character == '_'
+                || character == '-'
+                || character == '.'
+                || character == '\u{fffd}'
+                || character.is_alphanumeric()
         })
 }
 
@@ -417,6 +421,16 @@ mod tests {
         .expect("valid empty multistatus");
 
         assert_eq!(0, responses.first().expect("one response").properties.len());
+    }
+
+    #[test]
+    fn property_request_accepts_replacement_character_in_name() {
+        let request = propfind_body(&PropertySelection::Named {
+            namespace: None,
+            name: "invalid-\u{fffd}".to_owned(),
+        });
+
+        assert!(request.is_ok());
     }
 
     #[test]

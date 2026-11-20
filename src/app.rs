@@ -1,16 +1,13 @@
 use std::{
     env,
     ffi::OsString,
-    fmt::Display,
+    fmt::{Display, Write as FmtWrite},
     fs::{self, File},
     io::{self, BufRead, BufReader, IsTerminal, Write},
     path::{Path, PathBuf},
-    process::{Command, ExitCode},
+    process::ExitCode,
     sync::{Arc, atomic::AtomicBool},
 };
-
-#[cfg(unix)]
-use std::os::unix::process::CommandExt;
 
 use percent_encoding::percent_decode_str;
 use reqwest::Url;
@@ -24,6 +21,7 @@ use crate::{
         path::{PathKind, native_path_from_uri, resolve_remote_path},
         properties, resources, search, transfer, versioning,
     },
+    local::{EditFileCheck, EditTemporaryFile, LocalDirectoryError, LocalEnvironment, status_code},
     output,
     session::{DavSession, SessionError},
     terminal::{Terminal, TerminalError},
@@ -52,13 +50,31 @@ enum LoopOutcome {
 struct DownloadTarget {
     local_name: String,
     local_path: PathBuf,
+    resume_file: Option<File>,
     resume_offset: Option<u64>,
+}
+
+fn prepare_resume_file(path: &Path) -> io::Result<Option<(File, u64)>> {
+    match transfer::open_resume_destination(path) {
+        Ok(file) => {
+            let length = file.metadata()?.len();
+            Ok(Some((file, length)))
+        }
+        Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 enum DownloadPreparation {
     Ready(DownloadTarget),
     Cancelled,
     Failed(String),
+}
+
+enum EditLockOutcome {
+    NotNeeded,
+    Acquired,
+    Failed,
 }
 
 pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
@@ -90,7 +106,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     let rcfile = options.rc_file.unwrap_or_else(|| home.join(".cadaverrc"));
     let mut app = match App::new(config) {
         Ok(app) => app,
-        Err(error) => return report_startup_error(error),
+        Err(error) => return report_io_error(&error),
     };
     match app.run(options.url, &rcfile, explicit_rcfile) {
         Ok(status) => status,
@@ -100,16 +116,20 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
 
 struct App {
     config: Config,
+    local: LocalEnvironment,
     terminal: Terminal,
     session: Option<DavSession>,
+    raw_native_input: bool,
 }
 
 impl App {
-    fn new(config: Config) -> Result<Self, TerminalError> {
+    fn new(config: Config) -> io::Result<Self> {
         Ok(Self {
             config,
-            terminal: Terminal::new()?,
+            local: LocalEnvironment::from_process()?,
+            terminal: Terminal::new().map_err(io::Error::other)?,
             session: None,
+            raw_native_input: false,
         })
     }
 
@@ -168,9 +188,26 @@ impl App {
                 Some(session) => session.prompt(),
                 None => DISCONNECTED_PROMPT.to_owned(),
             };
-            match self.terminal.read_line(&prompt) {
+            let input = if self.raw_native_input {
+                self.terminal.read_line_without_editor(&prompt)
+            } else {
+                self.terminal.read_line(&prompt)
+            };
+            match input {
                 Ok(Some(line)) => {
-                    if self.execute_line(&line)? == LoopOutcome::Quit {
+                    if !self.config.utf8_enabled() && line.contains('\u{fffd}') {
+                        write_stdout(
+                            "cadaver: Warning: Character(s) could not be translated to UTF-8\n",
+                        )?;
+                    }
+                    let utf8_was_enabled = self.config.utf8_enabled();
+                    let outcome = self.execute_line(&line)?;
+                    self.raw_native_input = if self.config.utf8_enabled() {
+                        false
+                    } else {
+                        self.raw_native_input || utf8_was_enabled
+                    };
+                    if outcome == LoopOutcome::Quit {
                         self.close_connection()?;
                         return Ok(ExitCode::SUCCESS);
                     }
@@ -241,10 +278,10 @@ impl App {
                 Ok(LoopOutcome::Continue)
             }
             "pwd" | "cd" | "ls" | "get" | "resumeget" | "open" | "mkcol" | "delete" | "rmcol"
-            | "copy" | "move" | "rename" | "cat" | "less" | "mget" | "put" | "mput" | "lock"
-            | "unlock" | "discover" | "steal" | "showlocks" | "propnames" | "chexec"
-            | "propget" | "propdel" | "propset" | "search" | "version" | "checkin" | "checkout"
-            | "uncheckout" | "history" | "label" => {
+            | "copy" | "move" | "rename" | "cat" | "less" | "head" | "edit" | "mget" | "put"
+            | "mput" | "lock" | "unlock" | "discover" | "steal" | "showlocks" | "propnames"
+            | "chexec" | "propget" | "propdel" | "propset" | "search" | "version" | "checkin"
+            | "checkout" | "uncheckout" | "history" | "label" => {
                 self.execute_remote_command(canonical_name, arguments)
             }
             "set" | "unset" | "describe" => self.execute_option(canonical_name, arguments),
@@ -261,15 +298,15 @@ impl App {
                 Ok(LoopOutcome::Continue)
             }
             "lls" => {
-                Self::list_local_directory(arguments)?;
+                self.list_local_directory(arguments)?;
                 Ok(LoopOutcome::Continue)
             }
             "lcd" => {
-                Self::change_local_directory(arguments.first().map(String::as_str))?;
+                self.change_local_directory(arguments.first().map(String::as_str))?;
                 Ok(LoopOutcome::Continue)
             }
             "lpwd" => {
-                Self::print_local_directory()?;
+                self.print_local_directory()?;
                 Ok(LoopOutcome::Continue)
             }
             _ => Ok(LoopOutcome::Continue),
@@ -359,10 +396,8 @@ impl App {
             "rename" => {
                 self.execute_rename(arguments)?;
             }
-            "cat" | "less" => {
-                if let Some(remote_path) = arguments.first() {
-                    self.display_remote_content(name, remote_path)?;
-                }
+            "cat" | "less" | "head" | "edit" => {
+                self.execute_content_command(name, arguments)?;
             }
             "mget" => self.execute_mget(arguments)?,
             "put" | "mput" => self.execute_upload_commands(name, arguments)?,
@@ -514,6 +549,18 @@ impl App {
         }
     }
 
+    fn execute_content_command(&mut self, name: &str, arguments: &[String]) -> io::Result<()> {
+        let Some(remote_path) = arguments.first() else {
+            return Ok(());
+        };
+        match name {
+            "cat" | "less" => self.display_remote_content(name, remote_path),
+            "head" => self.display_remote_headers(remote_path),
+            "edit" => self.edit_remote_file(remote_path),
+            _ => Ok(()),
+        }
+    }
+
     fn execute_search(&mut self, arguments: &[String]) -> io::Result<()> {
         let mut expanded_arguments = Vec::new();
         for argument in arguments {
@@ -645,7 +692,7 @@ impl App {
         display_path: &str,
         name: Option<&str>,
     ) -> io::Result<()> {
-        write_stdout(&format!("Fetching properties for `{display_path}':\n"))?;
+        write_stdout(&format!("Fetching properties for `{display_path}':"))?;
         let namespace = self.config.property_namespace().map(str::to_owned);
         let selection = name.map_or(properties::PropertySelection::All, |name| {
             properties::PropertySelection::Named {
@@ -658,6 +705,7 @@ impl App {
         };
         match properties::fetch(session, uri_path, &selection, &mut self.terminal) {
             Ok(results) => {
+                write_stdout("\n")?;
                 if let Some(name) = name {
                     let namespace = self.config.property_namespace().unwrap_or("");
                     let property = results
@@ -714,12 +762,10 @@ impl App {
                     Ok(())
                 }
             }
-            Err(error) => write_failure_status(&error, |status| {
-                format!(
-                    "Could not fetch property: {status} {}\n",
-                    status_reason(status)
-                )
-            }),
+            Err(properties::PropertyError::HttpStatus(status)) => {
+                write_stdout(&format!(" failed:\n{status} {}\n", status_reason(status)))
+            }
+            Err(error) => write_stdout(&format!(" failed:\n{error}\n")),
         }
     }
 
@@ -979,10 +1025,16 @@ impl App {
                 }
             },
         };
-        let mut local_path = PathBuf::from(&local_name);
-        let resume_offset = if resume {
-            let metadata = match fs::metadata(&local_path) {
-                Ok(metadata) => metadata,
+        let mut local_path = self.local.resolve_path(&local_name);
+        let (resume_file, resume_offset) = if resume {
+            match prepare_resume_file(&local_path) {
+                Ok(Some((file, length))) => (Some(file), Some(length)),
+                Ok(None) => {
+                    let display_name = output::escape_terminal_controls(&local_name);
+                    return Ok(DownloadPreparation::Failed(format!(
+                        "Cannot resume download to `{display_name}' - not a regular file."
+                    )));
+                }
                 Err(error) => {
                     let display_name = output::escape_terminal_controls(&local_name);
                     return Ok(DownloadPreparation::Failed(format!(
@@ -990,16 +1042,9 @@ impl App {
                         io_error_message(&error)
                     )));
                 }
-            };
-            if !metadata.is_file() {
-                let display_name = output::escape_terminal_controls(&local_name);
-                return Ok(DownloadPreparation::Failed(format!(
-                    "Cannot resume download to `{display_name}' - not a regular file."
-                )));
             }
-            Some(metadata.len())
         } else {
-            None
+            (None, None)
         };
         if !resume && fs::metadata(&local_path).is_ok() {
             let display_remote_path = output::escape_terminal_controls(remote_path);
@@ -1009,11 +1054,12 @@ impl App {
                 Ok(_) => return Ok(DownloadPreparation::Cancelled),
                 Err(error) => return Err(io::Error::other(error)),
             };
-            local_path = PathBuf::from(&local_name);
+            local_path = self.local.resolve_path(&local_name);
         }
         Ok(DownloadPreparation::Ready(DownloadTarget {
             local_name,
             local_path,
+            resume_file,
             resume_offset,
         }))
     }
@@ -1038,7 +1084,7 @@ impl App {
                 return Ok(());
             }
         };
-        let target = match self.prepare_download_target(
+        let mut target = match self.prepare_download_target(
             remote_path,
             &uri_path,
             requested_local_path,
@@ -1066,12 +1112,13 @@ impl App {
         let Some(session) = self.session.as_mut() else {
             return Err(io::Error::other("connection is unavailable"));
         };
-        let terminal = &mut self.terminal;
-        let result = if let Some(offset) = target.resume_offset {
-            transfer::resume_download(session, &uri_path, &target.local_path, offset, terminal)
-        } else {
-            transfer::download(session, &uri_path, &target.local_path, terminal)
-        };
+        let result = download_to_target(
+            session,
+            &uri_path,
+            &mut target,
+            show_progress,
+            &mut self.terminal,
+        );
         match result {
             Ok(summary) if summary.authentication_retries > 0 && show_progress => {
                 write_stdout("Retrying [.. succeeded.\n")
@@ -1131,7 +1178,7 @@ impl App {
 
         let upload_count = if name == "put" { 1 } else { arguments.len() };
         for local_name in arguments.iter().take(upload_count).map(String::as_str) {
-            let local_path = Path::new(local_name);
+            let local_path = self.local.resolve_path(local_name);
             let remote_name = if name == "put" {
                 arguments.get(1).map(String::as_str)
             } else {
@@ -1164,7 +1211,7 @@ impl App {
                 return Err(connection_unavailable());
             };
             let terminal = &mut self.terminal;
-            match transfer::upload(session, local_path, &remote_path, terminal) {
+            match transfer::upload(session, &local_path, &remote_path, terminal) {
                 Ok(summary) if summary.authentication_retries > 0 => {
                     write_stdout("Retrying: succeeded.\n")?;
                 }
@@ -1574,26 +1621,66 @@ impl App {
     }
 
     fn display_remote_content(&mut self, command: &str, remote_path: &str) -> io::Result<()> {
-        let Some(session) = &mut self.session else {
-            return Err(connection_unavailable());
+        let current_path = self
+            .session
+            .as_ref()
+            .ok_or_else(connection_unavailable)?
+            .current_path()
+            .to_owned();
+        let uri_path = match resolve_remote_path(&current_path, remote_path, PathKind::Resource) {
+            Ok(path) => path,
+            Err(error) => {
+                write_stdout(&format!("{error}\n"))?;
+                return Ok(());
+            }
         };
-        let uri_path =
-            match resolve_remote_path(session.current_path(), remote_path, PathKind::Resource) {
-                Ok(path) => path,
-                Err(error) => {
-                    write_stdout(&format!("{error}\n"))?;
-                    return Ok(());
-                }
-            };
         if command == "less" {
             let display_path = output::escape_terminal_controls(remote_path);
             write_stdout(&format!("Displaying `{display_path}':\n"))?;
         }
-        let response = session.request("GET", &uri_path, &[], &mut self.terminal);
+        let response = self
+            .session
+            .as_mut()
+            .ok_or_else(connection_unavailable)?
+            .request("GET", &uri_path, &[], &mut self.terminal);
         match response {
             Ok(response) if (200..300).contains(&response.status) => {
                 if command == "cat" {
-                    io::stdout().write_all(&response.body)?;
+                    let stdout = io::stdout();
+                    let mut handle = stdout.lock();
+                    if stdout.is_terminal() {
+                        let content = output::escape_terminal_content(&response.body);
+                        handle.write_all(content.as_bytes())?;
+                    } else {
+                        handle.write_all(&response.body)?;
+                    }
+                } else {
+                    let pager = self.local.pager_command(self.config.pager());
+                    self.terminal.suppress_sigint(true);
+                    let mut process = match self.local.spawn_pager(&pager) {
+                        Ok(process) => process,
+                        Err(error) => {
+                            self.terminal.suppress_sigint(false);
+                            let display_pager = output::escape_terminal_controls(&pager);
+                            write_stdout(&format!(
+                                "Error! Could not spawn pager `{display_pager}':\n{}\n",
+                                io_error_message(&error)
+                            ))?;
+                            return Ok(());
+                        }
+                    };
+                    let write_result = process.write(&response.body);
+                    let status_result = process.finish();
+                    self.terminal.suppress_sigint(false);
+                    let status = status_result?;
+                    let pager_status = status_code(status);
+                    if pager_status != 0 {
+                        write_stdout(&format!(
+                            "Warning: Abnormal exit from pager ({pager_status}).\n"
+                        ))?;
+                    } else {
+                        write_result?;
+                    }
                 }
             }
             Ok(response) => {
@@ -1621,6 +1708,400 @@ impl App {
             }
         }
         Ok(())
+    }
+
+    fn display_remote_headers(&mut self, remote_path: &str) -> io::Result<()> {
+        let current_path = self
+            .session
+            .as_ref()
+            .ok_or_else(connection_unavailable)?
+            .current_path()
+            .to_owned();
+        let uri_path = match resolve_remote_path(&current_path, remote_path, PathKind::Resource) {
+            Ok(path) => path,
+            Err(error) => {
+                write_stdout(&format!("{error}\n"))?;
+                return Ok(());
+            }
+        };
+        let response = self
+            .session
+            .as_mut()
+            .ok_or_else(connection_unavailable)?
+            .request("HEAD", &uri_path, &[], &mut self.terminal);
+        match response {
+            Ok(response) => {
+                let mut text = format!("Response status-code {}, headers:\n", response.status);
+                let mut headers = response.headers;
+                headers.sort_by_key(|(name, _)| head_header_rank(name));
+                let bullet = if self.config.utf8_enabled() {
+                    "•"
+                } else {
+                    "-"
+                };
+                for (name, value) in headers {
+                    writeln!(
+                        text,
+                        "{bullet} {}: {}",
+                        output::escape_terminal_controls(&name),
+                        output::escape_terminal_controls(&value)
+                    )
+                    .map_err(io::Error::other)?;
+                }
+                write_stdout(&text)
+            }
+            Err(error) => write_stdout(&format!("{error}\n")),
+        }
+    }
+
+    fn edit_remote_file(&mut self, remote_path: &str) -> io::Result<()> {
+        let current_path = self
+            .session
+            .as_ref()
+            .ok_or_else(connection_unavailable)?
+            .current_path()
+            .to_owned();
+        let uri_path = match resolve_remote_path(&current_path, remote_path, PathKind::Resource) {
+            Ok(path) => path,
+            Err(error) => {
+                write_stdout(&format!("{error}\n"))?;
+                return Ok(());
+            }
+        };
+        let initial_resource = {
+            let session = self.session.as_mut().ok_or_else(connection_unavailable)?;
+            resources::inspect_resource(session, &uri_path, &mut self.terminal)
+        };
+        let display_uri_path = match &initial_resource {
+            Ok(Some(resource)) if resource.is_collection => native_uri_path(&resource.href),
+            _ => native_uri_path(&uri_path),
+        };
+        let display_path = output::escape_terminal_controls(&display_uri_path);
+        if matches!(
+            initial_resource,
+            Ok(Some(ref resource)) if resource.is_collection
+        ) {
+            return write_stdout(&format!(
+                "You cannot edit a collection resource ({display_path}).\n"
+            ));
+        }
+
+        let can_lock = {
+            let session = self.session.as_mut().ok_or_else(connection_unavailable)?;
+            if session
+                .stored_lock(&uri_path)
+                .map_err(io::Error::other)?
+                .is_some()
+            {
+                false
+            } else {
+                match session.request("OPTIONS", &uri_path, &[], &mut self.terminal) {
+                    Ok(response) if (200..300).contains(&response.status) => response
+                        .header("DAV")
+                        .is_some_and(|value| value.split(',').any(|item| item.trim() == "2")),
+                    Ok(_) | Err(_) => false,
+                }
+            }
+        };
+        let temporary_file = match self.local.create_edit_temporary_file(&uri_path) {
+            Ok(file) => file,
+            Err(error) => {
+                let path = error.path.map_or_else(
+                    || self.local.temporary_directory().display().to_string(),
+                    |path| path.display().to_string(),
+                );
+                return write_stdout(&format!(
+                    "Could not create temporary file {}:\n{}\n",
+                    output::escape_terminal_controls(&path),
+                    io_error_message(&error.source)
+                ));
+            }
+        };
+        self.run_edit_session(&uri_path, &display_path, can_lock, temporary_file)
+    }
+
+    fn run_edit_session(
+        &mut self,
+        uri_path: &str,
+        display_path: &str,
+        can_lock: bool,
+        mut temporary_file: EditTemporaryFile,
+    ) -> io::Result<()> {
+        let temporary_path = temporary_file.path().to_owned();
+        let lock_outcome = self.acquire_edit_lock(uri_path, display_path, can_lock)?;
+        if matches!(lock_outcome, EditLockOutcome::Failed) {
+            Self::remove_edit_temporary_file(temporary_file, &temporary_path)?;
+            return Ok(());
+        }
+        if self.edit_version_state(uri_path) == Some(resources::VersionControlState::CheckedIn) {
+            self.request_edit_version_action("CHECKOUT", "Checking out", uri_path)?;
+        }
+        self.download_and_edit(uri_path, display_path, &temporary_path, &mut temporary_file)?;
+        self.finish_edit_session(
+            uri_path,
+            display_path,
+            &temporary_path,
+            temporary_file,
+            matches!(lock_outcome, EditLockOutcome::Acquired),
+        )
+    }
+
+    fn acquire_edit_lock(
+        &mut self,
+        uri_path: &str,
+        display_path: &str,
+        can_lock: bool,
+    ) -> io::Result<EditLockOutcome> {
+        if !can_lock {
+            return Ok(EditLockOutcome::NotNeeded);
+        }
+        write_stdout(&format!("Locking `{display_path}': "))?;
+        let result = {
+            let session = self.session.as_mut().ok_or_else(connection_unavailable)?;
+            locks::create(
+                session,
+                uri_path,
+                false,
+                self.config.lock_scope(),
+                self.config.lock_depth(),
+                self.config.lock_owner(),
+                &mut self.terminal,
+            )
+        };
+        match result {
+            Ok(_) => {
+                write_stdout("succeeded.\n")?;
+                Ok(EditLockOutcome::Acquired)
+            }
+            Err(error) => {
+                write_lock_failure(error)?;
+                Ok(EditLockOutcome::Failed)
+            }
+        }
+    }
+
+    fn edit_version_state(&mut self, uri_path: &str) -> Option<resources::VersionControlState> {
+        match self.session.as_mut() {
+            Some(session) => {
+                match resources::inspect_resource(session, uri_path, &mut self.terminal) {
+                    Ok(Some(resource)) => resource.version_control_state,
+                    Ok(None) | Err(_) => None,
+                }
+            }
+            None => None,
+        }
+    }
+
+    fn request_edit_version_action(
+        &mut self,
+        method: &str,
+        verb: &str,
+        uri_path: &str,
+    ) -> io::Result<()> {
+        let version_uri_path = ensure_trailing_slash(uri_path);
+        let display_path = native_uri_path(&version_uri_path);
+        write_stdout(&format!("{verb} `{display_path}':"))?;
+        let result = versioning::request_action(
+            self.session.as_mut().ok_or_else(connection_unavailable)?,
+            method,
+            &version_uri_path,
+            &mut self.terminal,
+        );
+        match result {
+            Ok(()) => write_stdout(" succeeded.\n"),
+            Err(error) => write_stdout(&format!(" failed:\n{error}\n")),
+        }
+    }
+
+    fn download_and_edit(
+        &mut self,
+        uri_path: &str,
+        display_path: &str,
+        temporary_path: &Path,
+        temporary_file: &mut EditTemporaryFile,
+    ) -> io::Result<()> {
+        write_stdout(&format!(
+            "Downloading `{display_path}' to {}\n",
+            output::escape_terminal_controls(&temporary_path.to_string_lossy())
+        ))?;
+        let download_result = {
+            let session = self.session.as_mut().ok_or_else(connection_unavailable)?;
+            transfer::download_for_edit(
+                session,
+                uri_path,
+                temporary_file.file_mut()?,
+                &mut self.terminal,
+            )
+        };
+        let etag = match download_result {
+            Ok(response) if (200..300).contains(&response.status) => {
+                if io::stdin().is_terminal() {
+                    write_stdout(&edit_download_progress(response.body.len()))?;
+                }
+                if response.authentication_retries > 0 {
+                    write_stdout(" Retrying:")?;
+                }
+                write_stdout(" succeeded.\n")?;
+                response.header("ETag").map(str::to_owned)
+            }
+            Ok(response) => {
+                if io::stdin().is_terminal() {
+                    write_stdout(&edit_download_progress(response.body.len()))?;
+                }
+                write_stdout(&format!(
+                    " failed:\n{} {}\n",
+                    response.status,
+                    status_reason(response.status)
+                ))?;
+                None
+            }
+            Err(error) => {
+                write_stdout(&format!(" failed:\n{error}\n"))?;
+                None
+            }
+        };
+        temporary_file.close()?;
+        self.edit_temporary_file(
+            uri_path,
+            display_path,
+            temporary_path,
+            temporary_file,
+            etag.as_deref(),
+        )
+    }
+
+    fn finish_edit_session(
+        &mut self,
+        uri_path: &str,
+        display_path: &str,
+        temporary_path: &Path,
+        temporary_file: EditTemporaryFile,
+        acquired_lock: bool,
+    ) -> io::Result<()> {
+        Self::remove_edit_temporary_file(temporary_file, temporary_path)?;
+        if self.edit_version_state(uri_path) == Some(resources::VersionControlState::CheckedOut) {
+            self.request_edit_version_action("CHECKIN", "Checking in", uri_path)?;
+        }
+        if acquired_lock {
+            write_stdout(&format!("Unlocking `{display_path}': "))?;
+            let result = locks::unlock(
+                self.session.as_mut().ok_or_else(connection_unavailable)?,
+                uri_path,
+                &mut self.terminal,
+            );
+            match result {
+                Ok(true) => write_stdout("succeeded.\n")?,
+                Ok(false) => {}
+                Err(error) => write_lock_failure(error)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn remove_edit_temporary_file(
+        temporary_file: EditTemporaryFile,
+        temporary_path: &Path,
+    ) -> io::Result<()> {
+        if let Err(error) = temporary_file.remove() {
+            write_stdout(&format!(
+                "edit: Could not delete temporary file {}:\n{}\n",
+                output::escape_terminal_controls(&temporary_path.to_string_lossy()),
+                io_error_message(&error)
+            ))?;
+        }
+        Ok(())
+    }
+
+    fn edit_temporary_file(
+        &mut self,
+        uri_path: &str,
+        display_path: &str,
+        temporary_path: &Path,
+        temporary_file: &mut EditTemporaryFile,
+        etag: Option<&str>,
+    ) -> io::Result<()> {
+        let editor = self.local.editor_command(self.config.editor());
+        let display_command =
+            output::escape_terminal_controls(&format!("{} {}", editor, temporary_path.display()));
+        write_stdout(&format!("edit: Running editor: `{display_command}'...\n"))?;
+        if let Err(error) = self.local.run_editor(&editor, temporary_path) {
+            write_stdout(&format!(
+                "edit: Error executing editor: {}\n",
+                io_error_message(&error)
+            ))?;
+        }
+        let mut file = match temporary_file.check_for_changes() {
+            Ok(EditFileCheck::Unchanged) => {
+                return write_stdout("edit: No changes were made.\n");
+            }
+            Ok(EditFileCheck::Changed(file)) => file,
+            Ok(EditFileCheck::ChangedButUnavailable(error)) => {
+                write_stdout("edit: Changes were made.\n")?;
+                return write_stdout(&format!(
+                    " Could not re-open temporary file: {}\n",
+                    io_error_message(&error)
+                ));
+            }
+            Err(error) => {
+                write_stdout(&format!(
+                    "edit: Error: Could not examine temporary file: {}\n",
+                    io_error_message(&error)
+                ))?;
+                return Ok(());
+            }
+        };
+        write_stdout("edit: Changes were made.\n")?;
+        let upload_size = file.metadata()?.len();
+        loop {
+            write_stdout(&format!("Uploading changes to `{display_path}'"))?;
+            let result = transfer::upload_edit(
+                self.session.as_mut().ok_or_else(connection_unavailable)?,
+                &mut file,
+                uri_path,
+                etag,
+                &mut self.terminal,
+            );
+            match result {
+                Ok(summary) => {
+                    if io::stdin().is_terminal() {
+                        write_stdout("\n")?;
+                        write_stdout(&edit_upload_progress(summary.bytes_uploaded))?;
+                    }
+                    return if io::stdin().is_terminal() {
+                        write_stdout(" succeeded.\n")
+                    } else {
+                        write_stdout("\n succeeded.\n")
+                    };
+                }
+                Err(transfer::TransferError::HttpStatus { status: 412, .. }) if etag.is_some() => {
+                    write_stdout(
+                        "\n failed:\nResource was modified since download, upload refused\n",
+                    )?;
+                }
+                Err(transfer::TransferError::HttpStatus { status, .. }) => {
+                    if io::stdin().is_terminal() {
+                        write_stdout(&format!("\n{}", edit_upload_progress(upload_size)))?;
+                    }
+                    write_stdout(&format!(" failed:\n{status} {}\n", status_reason(status)))?;
+                }
+                Err(error) => write_stdout(&format!("\n failed:\n{error}\n"))?,
+            }
+            write_stdout("Try uploading again (y/n)? ")?;
+            if !self.read_yes_no()? {
+                return Ok(());
+            }
+        }
+    }
+
+    fn read_yes_no(&mut self) -> io::Result<bool> {
+        let answer = self
+            .terminal
+            .read_line_without_editor("")
+            .map_err(io::Error::other)?;
+        Ok(
+            answer
+                .is_some_and(|answer| matches!(answer.to_ascii_lowercase().as_str(), "y" | "yes")),
+        )
     }
 
     fn open_url(&mut self, url: &str) -> io::Result<()> {
@@ -1680,43 +2161,89 @@ impl App {
         Ok(())
     }
 
-    fn list_local_directory(arguments: &[String]) -> io::Result<()> {
-        let mut command = Command::new("ls");
-        #[cfg(unix)]
-        command.arg0("lls");
-        command.args(arguments);
-
-        match command.status() {
-            Ok(status) if status.success() => Ok(()),
-            Ok(_) => Ok(()),
-            Err(error) => write_stdout(&format!("Error executing ls: {error}\n")),
+    fn list_local_directory(&self, arguments: &[String]) -> io::Result<()> {
+        match self.local.run_ls(arguments) {
+            Ok(_status) => Ok(()),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                write_stdout(&format!(
+                    "Error executing ls: {}\n",
+                    io_error_message(&error)
+                ))
+            }
+            Err(error) => {
+                write_stdout(&format!("Error forking ls: {}\n", io_error_message(&error)))
+            }
         }
     }
 
-    fn change_local_directory(directory: Option<&str>) -> io::Result<()> {
-        let home = env::var_os("HOME");
-        let target = directory
-            .map(PathBuf::from)
-            .or_else(|| home.map(PathBuf::from));
-        let Some(target) = target else {
-            write_stdout("Could not determine home directory from environment.\n")?;
-            return Ok(());
-        };
-
-        if let Err(error) = env::set_current_dir(target) {
-            write_stdout(&format!(
-                "Could not change local directory:\nchdir: {error}\n"
-            ))?;
-        }
-        Ok(())
-    }
-
-    fn print_local_directory() -> io::Result<()> {
-        match env::current_dir() {
-            Ok(path) => write_stdout(&format!("Local directory: {}\n", path.display())),
-            Err(error) => write_stdout(&format!("Could not determine local directory: {error}\n")),
+    fn change_local_directory(&mut self, directory: Option<&str>) -> io::Result<()> {
+        match self.local.change_directory(directory) {
+            Ok(()) => Ok(()),
+            Err(LocalDirectoryError::HomeUnavailable) => {
+                write_stdout("Could not determine home directory from environment.\n")
+            }
+            Err(LocalDirectoryError::Io(error)) => write_stdout(&format!(
+                "Could not change local directory:\nchdir: {}\n",
+                io_error_message(&error)
+            )),
         }
     }
+
+    fn print_local_directory(&self) -> io::Result<()> {
+        let path =
+            output::escape_terminal_controls(&self.local.working_directory().to_string_lossy());
+        write_stdout(&format!("Local directory: {path}\n"))
+    }
+}
+
+fn download_to_target(
+    session: &mut DavSession,
+    remote_path: &str,
+    target: &mut DownloadTarget,
+    show_progress: bool,
+    terminal: &mut Terminal,
+) -> Result<transfer::DownloadSummary, transfer::TransferError> {
+    let mut prompter =
+        transfer::DownloadPrompter::new(terminal, show_progress && io::stdin().is_terminal());
+    if let Some(offset) = target.resume_offset {
+        let file = target.resume_file.take().ok_or_else(|| {
+            transfer::TransferError::LocalFile(io::Error::other(
+                "resume destination is unavailable",
+            ))
+        })?;
+        transfer::resume_download(session, remote_path, file, offset, &mut prompter)
+    } else {
+        transfer::download(session, remote_path, &target.local_path, &mut prompter)
+    }
+}
+
+fn head_header_rank(name: &str) -> u8 {
+    match name.to_ascii_lowercase().as_str() {
+        "last-modified" => 0,
+        "date" => 1,
+        "content-length" => 2,
+        "accept-ranges" => 3,
+        "server" => 4,
+        _ => 5,
+    }
+}
+
+fn edit_download_progress(bytes_downloaded: usize) -> String {
+    let empty_bar = " ".repeat(30);
+    let complete_bar = format!("{}>", "=".repeat(29));
+    format!(
+        "\rProgress: [{empty_bar}]   0.0% of {bytes_downloaded} bytes\rProgress: [{complete_bar}] 100.0% of {bytes_downloaded} bytes"
+    )
+}
+
+fn edit_upload_progress(bytes_uploaded: u64) -> String {
+    let complete_bar = format!("{}>", "=".repeat(29));
+    format!("\rProgress: [{complete_bar}] 100.0% of {bytes_uploaded} bytes")
 }
 
 fn upload_progress(bytes_uploaded: u64) -> String {
@@ -2483,11 +3010,6 @@ fn report_cli_error(error: &CliError) -> ExitCode {
     display(&error.to_string(), CONTRACT_FAILURE_STATUS)
 }
 
-fn report_startup_error(error: TerminalError) -> ExitCode {
-    let error = io::Error::other(error);
-    report_io_error(&error)
-}
-
 fn report_io_error(error: &io::Error) -> ExitCode {
     let message = format!("cadaver: {error}\n");
     let stderr = io::stderr();
@@ -2499,10 +3021,87 @@ fn report_io_error(error: &io::Error) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #![expect(clippy::expect_used, reason = "test code")]
+
     use super::{
         invalid_label_action_message, is_windows_unsafe_filename, local_name_from_uri,
-        lowercase_percent_escapes, url_error,
+        lowercase_percent_escapes, prepare_resume_file, url_error,
     };
+
+    #[cfg(unix)]
+    #[test]
+    fn resume_file_size_rejects_symbolic_links() {
+        use std::os::unix::fs::symlink;
+
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("get current time")
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "cadaver-resume-size-{}-{timestamp}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&directory).expect("create test directory");
+        let target = directory.join("target");
+        let link = directory.join("link");
+        std::fs::write(&target, b"contents").expect("write target");
+        symlink(&target, &link).expect("create symlink");
+
+        assert_eq!(
+            Some(8),
+            prepare_resume_file(&target)
+                .expect("open regular file")
+                .map(|(_, length)| length)
+        );
+        assert!(
+            prepare_resume_file(&link)
+                .expect("reject symlink")
+                .is_none()
+        );
+        std::fs::remove_dir_all(directory).expect("remove test directory");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn prepared_resume_file_stays_bound_to_opened_file_after_path_replacement() {
+        use std::io::Write;
+
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("get current time")
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "cadaver-resume-handle-{}-{timestamp}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&directory).expect("create test directory");
+        let target = directory.join("target");
+        let opened_path = directory.join("opened");
+        std::fs::write(&target, b"original").expect("write original file");
+        let (mut file, length) = prepare_resume_file(&target)
+            .expect("prepare resume file")
+            .expect("regular resume file");
+        std::fs::rename(&target, &opened_path).expect("move opened file");
+        std::fs::write(&target, b"replacement").expect("write replacement file");
+
+        file.write_all(b"-append")
+            .expect("append through opened file");
+
+        assert_eq!(8, length);
+        assert_eq!(
+            b"original-append",
+            std::fs::read(&opened_path)
+                .expect("read opened file")
+                .as_slice()
+        );
+        assert_eq!(
+            b"replacement",
+            std::fs::read(&target)
+                .expect("read replacement file")
+                .as_slice()
+        );
+        std::fs::remove_dir_all(directory).expect("remove test directory");
+    }
 
     #[test]
     fn invalid_label_action_message_escapes_terminal_controls() {

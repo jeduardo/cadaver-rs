@@ -1,3 +1,5 @@
+import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,6 +23,39 @@ class ContractTests(unittest.TestCase):
     def tearDown(self):
         import shutil
         shutil.rmtree(self.root)
+
+    def test_remote_glob_checks_matches_without_requiring_order(self):
+        fixture = self.root / "common" / "remote-glob-interrupt"
+        fixture.mkdir()
+        (fixture / "status.txt").write_bytes(b"0\n")
+        (fixture / "terminal.txt").write_bytes(
+            b"matches: item-0001.txt item-0002.txt\n"
+        )
+        case = Case(
+            "remote-glob-interrupt", (), b"", True, 2, 0, fixture
+        )
+        result = RunResult(
+            0, b"", b"", b"matches: item-0002.txt item-0001.txt\n", False
+        )
+
+        compare_result(case, result, fixture)
+
+    def test_remote_glob_rejects_different_match_contents(self):
+        fixture = self.root / "common" / "remote-glob-interrupt-mismatch"
+        fixture.mkdir()
+        (fixture / "status.txt").write_bytes(b"0\n")
+        (fixture / "terminal.txt").write_bytes(
+            b"matches: item-0001.txt item-0002.txt\n"
+        )
+        case = Case(
+            "remote-glob-interrupt", (), b"", True, 2, 0, fixture
+        )
+        result = RunResult(
+            0, b"", b"", b"matches: item-0001.txt item-0003.txt\n", False
+        )
+
+        with self.assertRaisesRegex(AssertionError, "glob match contents differ"):
+            compare_result(case, result, fixture)
 
     def test_exact_output_and_status_mismatches_fail(self):
         good = RunResult(0, b"hello\n", b"", b"", False)
@@ -150,6 +185,77 @@ class ContractTests(unittest.TestCase):
         (self.common / "stdout.txt").unlink()
         with self.assertRaisesRegex(AssertionError, "missing fixture.*stdout.txt"):
             compare_result(self.case, RunResult(0, b"hello\n", b"", b"", False), self.common)
+
+    @unittest.skipUnless(
+        sys.platform == "linux" and shutil.which("cc") is not None,
+        "requires Linux and a C compiler",
+    )
+    def test_edit_temp_preload_fails_only_matching_create_calls(self):
+        import os
+        import subprocess
+
+        helper = Path(__file__).parent / "helpers" / "fail-edit-temp-create.c"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            library = root / "libfail-edit-temp-create.so"
+            probe_source = root / "probe.c"
+            probe = root / "probe"
+            probe_source.write_text(
+                "#include <errno.h>\n"
+                "#include <fcntl.h>\n"
+                "#include <unistd.h>\n"
+                "int main(int argc, char **argv) {\n"
+                "  int fd;\n"
+                "  (void)argc;\n"
+                "  errno = 0;\n"
+                "  fd = open(argv[1], O_CREAT | O_EXCL | O_WRONLY, 0600);\n"
+                "  if (fd != -1 || errno != EMFILE) return 1;\n"
+                "  errno = 0;\n"
+                "  fd = openat(AT_FDCWD, argv[2], "
+                "O_CREAT | O_EXCL | O_WRONLY,\n"
+                "              0600);\n"
+                "  if (fd != -1 || errno != EMFILE) return 2;\n"
+                "  fd = open(argv[3], O_CREAT | O_EXCL | O_WRONLY, 0600);\n"
+                "  if (fd == -1) return 3;\n"
+                "  close(fd);\n"
+                "  unlink(argv[3]);\n"
+                "  return 0;\n"
+                "}\n"
+            )
+            subprocess.run(
+                [
+                    "cc", "-Wall", "-Wextra", "-Werror", "-shared",
+                    "-fPIC", "-o", str(library), str(helper), "-ldl",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                [
+                    "cc", "-Wall", "-Wextra", "-Werror", "-o",
+                    str(probe), str(probe_source),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            environment = dict(os.environ, LD_PRELOAD=str(library))
+            with tempfile.TemporaryDirectory(
+                prefix="cadaver-edit-", dir="/tmp"
+            ) as edit_dir:
+                edit_root = Path(edit_dir)
+                subprocess.run(
+                    [
+                        str(probe),
+                        str(edit_root / "open-probe"),
+                        str(edit_root / "openat-probe"),
+                        str(root / "ordinary-file"),
+                    ],
+                    check=True,
+                    env=environment,
+                    timeout=5,
+                )
 
     def test_fixture_update_explicit(self):
         case = Case("sample", (), b"", False, 2, 0, self.common)

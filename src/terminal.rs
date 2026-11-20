@@ -51,7 +51,7 @@ pub struct Terminal {
 
 #[cfg(all(not(feature = "readline"), unix))]
 pub struct Terminal {
-    input_events: Receiver<InputEvent>,
+    input_events: Option<Receiver<InputEvent>>,
     pending_input_lines: VecDeque<String>,
     suppress_sigint: Arc<AtomicBool>,
 }
@@ -262,8 +262,13 @@ impl Terminal {
         #[cfg(all(not(feature = "readline"), unix))]
         {
             let suppress_sigint = Arc::new(AtomicBool::new(false));
+            let input_events = match spawn_plain_input(suppress_sigint.clone()) {
+                Ok(input_events) => Some(input_events),
+                Err(TerminalError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock => None,
+                Err(error) => return Err(error),
+            };
             Ok(Self {
-                input_events: spawn_plain_input(suppress_sigint.clone())?,
+                input_events,
                 pending_input_lines: VecDeque::new(),
                 suppress_sigint,
             })
@@ -324,12 +329,17 @@ impl Terminal {
 
         #[cfg(all(not(feature = "readline"), unix))]
         {
+            if self.input_events.is_none() {
+                return read_plain_line(prompt);
+            }
             write_prompt(prompt)?;
             if let Some(line) = self.pending_input_lines.pop_front() {
                 return Ok(Some(line));
             }
             match self
                 .input_events
+                .as_ref()
+                .ok_or(TerminalError::InputClosed)?
                 .recv()
                 .map_err(|_| TerminalError::InputClosed)?
             {
@@ -361,7 +371,7 @@ impl Terminal {
             write_prompt("\u{1b}[?2004h")?;
             let result = read_plain_line(prompt);
             write_prompt("\u{1b}[?2004l")?;
-            if matches!(&result, Ok(Some(line)) if line.is_empty()) || matches!(&result, Ok(None)) {
+            if !prompt.is_empty() {
                 write_prompt("\r")?;
             }
             result
@@ -385,8 +395,10 @@ impl Terminal {
             if let Some(line) = self.pending_input_lines.pop_front() {
                 return Ok(Some(line));
             }
-            match self
-                .input_events
+            let Some(input_events) = &self.input_events else {
+                return read_plain_input();
+            };
+            match input_events
                 .recv()
                 .map_err(|_| TerminalError::InputClosed)?
             {
@@ -540,19 +552,17 @@ fn readline_signal(signal: rustyline::error::Signal) -> TerminalError {
     TerminalError::Readline(format!("readline signal: {signal:?}"))
 }
 
-#[cfg(any(feature = "readline", not(unix)))]
 fn read_plain_line(prompt: &str) -> Result<Option<String>, TerminalError> {
     write_prompt(prompt)?;
     read_plain_input()
 }
 
-#[cfg(any(feature = "readline", not(unix)))]
 fn read_plain_input() -> Result<Option<String>, TerminalError> {
     let stdin = io::stdin();
-    let mut input = String::new();
-    match stdin.lock().read_line(&mut input) {
+    let mut input = Vec::new();
+    match stdin.lock().read_until(b'\n', &mut input) {
         Ok(0) => Ok(None),
-        Ok(_) => Ok(Some(trim_line_ending(&input))),
+        Ok(_) => Ok(Some(decode_input_line(&input))),
         Err(error) if error.kind() == io::ErrorKind::Interrupted => {
             Err(TerminalError::Signal(signal_hook::consts::signal::SIGINT))
         }
@@ -560,7 +570,6 @@ fn read_plain_input() -> Result<Option<String>, TerminalError> {
     }
 }
 
-#[cfg(not(feature = "readline"))]
 fn decode_input_line(input: &[u8]) -> String {
     trim_line_ending(&String::from_utf8_lossy(input))
 }
@@ -651,7 +660,7 @@ fn spawn_detached(
     Ok(())
 }
 
-#[cfg(all(test, not(feature = "readline")))]
+#[cfg(test)]
 mod tests {
     #[test]
     fn plain_input_replaces_invalid_utf8_sequences() {

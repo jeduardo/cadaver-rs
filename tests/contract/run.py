@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Execute black-box CLI contract cases against a supplied binary."""
 import argparse
+from collections import Counter
 import os
 import re
 from pathlib import Path
@@ -66,6 +67,15 @@ def compare_result(case, result, fixture_dir, update_fixtures=False,
             errors.append(f"missing fixture {fixture}")
             continue
         expected = fixture.read_bytes()
+        if name == "terminal.txt" and case.id == "remote-glob-interrupt":
+            # C's GLOB_NOSORT order is unstable, so compare result names only.
+            pattern = rb"\b(?:item-[0-9]{4}\.txt|readme\.txt)\b"
+            expected_matches = Counter(re.findall(pattern, expected))
+            actual_matches = Counter(re.findall(pattern, value))
+            if expected_matches != actual_matches:
+                errors.append("terminal.txt: glob match contents differ")
+            expected = re.sub(pattern, b"", expected)
+            value = re.sub(pattern, b"", value)
         if expected != value:
             errors.append(f"{name}: expected {expected!r}, got {value!r}")
     if errors:

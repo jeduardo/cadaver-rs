@@ -1,9 +1,12 @@
 #![expect(clippy::expect_used, reason = "test code")]
 
-use std::process::{Command, Stdio};
+use std::{
+    io::Write,
+    process::{Command, Stdio},
+};
 
 #[cfg(not(feature = "readline"))]
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read};
 
 #[test]
 fn help_short_matches_contract_stdout_and_status() {
@@ -92,6 +95,81 @@ fn eof_prints_prompt_and_newline() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(output.stdout, b"dav:!> \n");
     assert_eq!(output.stderr, Vec::<u8>::new());
+}
+
+#[test]
+fn lls_spawn_error_is_reported_on_stdout() {
+    let home = std::env::temp_dir().join(format!("cadaver-cli-lls-test-{}", std::process::id()));
+    std::fs::create_dir_all(&home).expect("create test home");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+        .env("HOME", &home)
+        .env("PATH", "")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run cadaver");
+    child
+        .stdin
+        .take()
+        .expect("stdin should be piped")
+        .write_all(b"lls .\nquit\n")
+        .expect("write commands");
+    let output = child.wait_with_output().expect("wait for cadaver");
+
+    let error_message = b"Error executing ls:";
+    assert!(
+        output
+            .stdout
+            .windows(error_message.len())
+            .any(|window| window == error_message)
+    );
+    assert_eq!(output.stderr, Vec::<u8>::new());
+    std::fs::remove_dir_all(home).expect("remove test home");
+}
+
+#[cfg(unix)]
+#[test]
+fn lls_exec_error_is_reported_as_an_execution_failure() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let home = std::env::temp_dir().join(format!(
+        "cadaver-cli-lls-permission-test-{}",
+        std::process::id()
+    ));
+    let bin = home.join("bin");
+    std::fs::create_dir_all(&bin).expect("create test bin directory");
+    let ls = bin.join("ls");
+    std::fs::write(&ls, b"not executable").expect("create fake ls");
+    let mut permissions = std::fs::metadata(&ls)
+        .expect("read fake ls metadata")
+        .permissions();
+    permissions.set_mode(0o600);
+    std::fs::set_permissions(&ls, permissions).expect("make fake ls non-executable");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+        .env("HOME", &home)
+        .env("PATH", &bin)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run cadaver");
+    child
+        .stdin
+        .take()
+        .expect("stdin should be piped")
+        .write_all(b"lls .\nquit\n")
+        .expect("write commands");
+    let output = child.wait_with_output().expect("wait for cadaver");
+
+    assert!(
+        output
+            .stdout
+            .windows(19)
+            .any(|window| window == b"Error executing ls:")
+    );
+    assert_eq!(output.stderr, Vec::<u8>::new());
+    std::fs::remove_dir_all(home).expect("remove test home");
 }
 
 #[test]

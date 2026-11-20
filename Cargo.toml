@@ -25,7 +25,7 @@ version = "=7.4.0"
 [target.'cfg(unix)'.dependencies.rustix]
 version = "=1.1.6"
 default-features = false
-features = ["std", "termios"]
+features = ["fs", "std", "termios"]
 
 [dependencies.openssl]
 version = "=0.10.82"
@@ -50,6 +50,9 @@ features = ["ring", "std", "tls12"]
 
 [dependencies.rustls-platform-verifier]
 version = "=0.7.1"
+
+[target.'cfg(windows)'.dependencies.same-file]
+version = "=1.0.6"
 
 [dependencies.time]
 version = "=0.3.55"

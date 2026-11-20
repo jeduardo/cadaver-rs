@@ -45,6 +45,7 @@ dependencies = [
  "rustls",
  "rustls-platform-verifier",
  "rustyline",
+ "same-file",
  "signal-hook",
  "time",
 ]

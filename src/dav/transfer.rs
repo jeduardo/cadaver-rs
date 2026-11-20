@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
-use std::fs::OpenOptions;
-use std::io::{self, Write};
+use std::fs::{self, File, Metadata, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use reqwest::StatusCode;
@@ -95,6 +95,44 @@ impl From<SessionError> for TransferError {
     }
 }
 
+pub(crate) struct DownloadPrompter<'a, P> {
+    prompter: &'a mut P,
+    progress_pending: bool,
+}
+
+impl<'a, P> DownloadPrompter<'a, P> {
+    pub(crate) fn new(prompter: &'a mut P, show_progress: bool) -> Self {
+        Self {
+            prompter,
+            progress_pending: show_progress,
+        }
+    }
+}
+
+impl<P: CredentialPrompter> CredentialPrompter for DownloadPrompter<'_, P> {
+    fn prompt_username(&mut self, prompt: &str) -> Result<Option<String>, TerminalError> {
+        self.prompter.prompt_username(prompt)
+    }
+
+    fn prompt_password(&mut self, prompt: &str) -> Result<Option<String>, TerminalError> {
+        self.prompter.prompt_password(prompt)
+    }
+
+    fn confirm_certificate(&mut self, prompt: &str) -> Result<bool, TerminalError> {
+        self.prompter.confirm_certificate(prompt)
+    }
+
+    fn display_message(&mut self, message: &str) -> Result<(), TerminalError> {
+        if self.progress_pending
+            && message.starts_with("Authentication required for WebDAV on server `")
+        {
+            self.progress_pending = false;
+            self.prompter.display_message(" [.] ")?;
+        }
+        self.prompter.display_message(message)
+    }
+}
+
 struct UploadPrompter<'a, P> {
     prompter: &'a mut P,
 }
@@ -128,7 +166,12 @@ pub fn download(
     local_path: &Path,
     prompter: &mut impl CredentialPrompter,
 ) -> Result<DownloadSummary, TransferError> {
-    download_with_offset(session, remote_path, local_path, None, prompter)
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(local_path)
+        .map_err(TransferError::LocalFile)?;
+    download_to_file(session, remote_path, file, None, prompter)
 }
 
 /// Uploads one local file to a remote resource.
@@ -140,16 +183,64 @@ pub fn upload(
     prompter: &mut impl CredentialPrompter,
 ) -> Result<UploadSummary, TransferError> {
     let body = std::fs::read(local_path).map_err(TransferError::LocalFile)?;
-    let bytes_uploaded = download_size(&body)?;
+    upload_body(session, remote_path, &body, &[], prompter)
+}
+
+/// Downloads a remote resource starting at the current local file length.
+#[doc = "# Errors\nReturns `TransferError` for request or local file failures."]
+pub fn resume_download(
+    session: &mut DavSession,
+    remote_path: &str,
+    file: File,
+    offset: u64,
+    prompter: &mut impl CredentialPrompter,
+) -> Result<DownloadSummary, TransferError> {
+    download_to_file(session, remote_path, file, Some(offset), prompter)
+}
+
+pub(crate) fn download_for_edit(
+    session: &mut DavSession,
+    remote_path: &str,
+    file: &mut File,
+    prompter: &mut impl CredentialPrompter,
+) -> Result<crate::session::DavResponse, TransferError> {
+    let response = request_download(session, remote_path, None, prompter)?;
+    if (200..300).contains(&response.status) {
+        file.write_all(&response.body)
+            .map_err(TransferError::LocalFile)?;
+    }
+    Ok(response)
+}
+
+pub(crate) fn upload_edit(
+    session: &mut DavSession,
+    file: &mut File,
+    remote_path: &str,
+    etag: Option<&str>,
+    prompter: &mut impl CredentialPrompter,
+) -> Result<UploadSummary, TransferError> {
+    file.seek(SeekFrom::Start(0))
+        .map_err(TransferError::LocalFile)?;
+    let mut body = Vec::new();
+    file.read_to_end(&mut body)
+        .map_err(TransferError::LocalFile)?;
+    let headers = etag.map_or_else(Vec::new, |etag| {
+        vec![("If-Match".to_owned(), etag.to_owned())]
+    });
+    upload_body(session, remote_path, &body, &headers, prompter)
+}
+
+fn upload_body(
+    session: &mut DavSession,
+    remote_path: &str,
+    body: &[u8],
+    headers: &[(String, String)],
+    prompter: &mut impl CredentialPrompter,
+) -> Result<UploadSummary, TransferError> {
+    let bytes_uploaded = download_size(body)?;
     let response = {
         let mut upload_prompter = UploadPrompter { prompter };
-        session.request_with_retry_message(
-            "PUT",
-            remote_path,
-            &body,
-            &mut upload_prompter,
-            "Retrying: ",
-        )?
+        session.request_with_headers("PUT", remote_path, headers, body, &mut upload_prompter)?
     };
     if !(200..300).contains(&response.status) {
         return Err(TransferError::HttpStatus {
@@ -164,33 +255,13 @@ pub fn upload(
     })
 }
 
-/// Downloads a remote resource starting at the current local file length.
-#[doc = "# Errors\nReturns `TransferError` for request or local file failures."]
-pub fn resume_download(
+fn download_to_file(
     session: &mut DavSession,
     remote_path: &str,
-    local_path: &Path,
-    offset: u64,
-    prompter: &mut impl CredentialPrompter,
-) -> Result<DownloadSummary, TransferError> {
-    download_with_offset(session, remote_path, local_path, Some(offset), prompter)
-}
-
-fn download_with_offset(
-    session: &mut DavSession,
-    remote_path: &str,
-    local_path: &Path,
+    mut file: File,
     offset: Option<u64>,
     prompter: &mut impl CredentialPrompter,
 ) -> Result<DownloadSummary, TransferError> {
-    let mut file = match offset {
-        Some(_) => OpenOptions::new().append(true).open(local_path),
-        None => OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(local_path),
-    }
-    .map_err(TransferError::LocalFile)?;
     if let Some(offset) = offset {
         let actual_length = file.metadata().map_err(TransferError::LocalFile)?.len();
         validate_resume_file_length(actual_length, offset)?;
@@ -217,6 +288,101 @@ fn download_with_offset(
         bytes_written,
         authentication_retries: response.authentication_retries,
     })
+}
+
+#[cfg(any(unix, windows))]
+pub(crate) fn open_resume_destination(path: &Path) -> io::Result<File> {
+    let before = regular_resume_metadata(path)?;
+    #[cfg(unix)]
+    let before_identity = {
+        use std::os::unix::fs::MetadataExt;
+        (before.dev(), before.ino())
+    };
+    #[cfg(windows)]
+    let before_identity = same_file::Handle::from_path(path)?;
+    let file = match open_resume_file(path) {
+        Err(error) if is_resume_symlink_error(&error) => {
+            return Err(non_regular_resume_file());
+        }
+        result => result?,
+    };
+    let after = file.metadata()?;
+    #[cfg(unix)]
+    let identity_matches = {
+        use std::os::unix::fs::MetadataExt;
+        before_identity == (after.dev(), after.ino())
+    };
+    #[cfg(windows)]
+    let identity_matches = { same_file::Handle::from_file(file.try_clone()?)? == before_identity };
+    if !after.is_file() {
+        return Err(non_regular_resume_file());
+    }
+    if !identity_matches {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "resume destination changed while opening",
+        ));
+    }
+    Ok(file)
+}
+
+#[cfg(not(any(unix, windows)))]
+pub(crate) fn open_resume_destination(_path: &Path) -> io::Result<File> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "safe resume-file opening is unavailable on this platform",
+    ))
+}
+
+#[cfg(unix)]
+fn open_resume_file(path: &Path) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags, open};
+
+    let descriptor = open(
+        path,
+        OFlags::WRONLY | OFlags::APPEND | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+        Mode::empty(),
+    )?;
+    Ok(File::from(descriptor))
+}
+
+#[cfg(windows)]
+fn open_resume_file(path: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    OpenOptions::new()
+        .append(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+}
+
+#[cfg(unix)]
+fn is_resume_symlink_error(error: &io::Error) -> bool {
+    error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error())
+}
+
+#[cfg(windows)]
+fn is_resume_symlink_error(_error: &io::Error) -> bool {
+    false
+}
+
+#[cfg(any(unix, windows))]
+fn regular_resume_metadata(path: &Path) -> io::Result<Metadata> {
+    let metadata = fs::symlink_metadata(path)?;
+    if metadata.file_type().is_file() {
+        Ok(metadata)
+    } else {
+        Err(non_regular_resume_file())
+    }
+}
+
+#[cfg(any(unix, windows))]
+fn non_regular_resume_file() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "resume destination is not a regular file",
+    )
 }
 
 fn request_download(
@@ -328,8 +494,8 @@ mod tests {
     #![expect(clippy::expect_used, reason = "test code")]
 
     use super::{
-        TransferError, download_size, resume_offset, validate_resume_file_length,
-        validate_resume_response, validate_resumed_response,
+        TransferError, download_size, open_resume_destination, resume_offset,
+        validate_resume_file_length, validate_resume_response, validate_resumed_response,
     };
     use crate::session::DavResponse;
     use std::{
@@ -407,6 +573,35 @@ mod tests {
             validate_resumed_response(&response, 6),
             Err(TransferError::InvalidRangeResponse)
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resume_destination_rejects_symlinks() {
+        use std::os::unix::fs::symlink;
+
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("get current time")
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "cadaver-resume-symlink-{}-{timestamp}",
+            std::process::id()
+        ));
+        fs::create_dir(&directory).expect("create test directory");
+        let target = directory.join("target");
+        let link = directory.join("link");
+        fs::write(&target, b"sentinel").expect("write sentinel");
+        symlink(&target, &link).expect("create symlink");
+
+        let result = open_resume_destination(&link);
+
+        assert!(result.is_err());
+        assert_eq!(
+            b"sentinel".as_slice(),
+            fs::read(&target).expect("read sentinel")
+        );
+        fs::remove_dir_all(directory).expect("remove test directory");
     }
 
     #[test]
