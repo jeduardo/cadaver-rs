@@ -2336,14 +2336,7 @@ fn write_lock_failure(error: locks::LockError) -> io::Result<()> {
 }
 
 fn write_unlock_prompt_result() -> io::Result<()> {
-    #[cfg(feature = "readline")]
-    {
-        write_stdout("\r succeeded.\n")
-    }
-    #[cfg(not(feature = "readline"))]
-    {
-        write_stdout(" succeeded.\n")
-    }
+    write_stdout(" succeeded.\n")
 }
 
 fn write_lock_discovery_failure(error: locks::LockError) -> io::Result<()> {
