@@ -1,0 +1,3 @@
+[submodule "upstream/cadaver"]
+	path = upstream/cadaver
+	url = https://github.com/notroj/cadaver.git
