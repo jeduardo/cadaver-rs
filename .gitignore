@@ -18,3 +18,5 @@
 /.superpowers/
 /po/stamp-po
 /po/en@quot.insert-header
+/.pi/
+/target/
