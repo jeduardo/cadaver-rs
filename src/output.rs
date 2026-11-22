@@ -9,7 +9,7 @@ use crate::dav::{
 };
 
 pub(crate) const HELP_TEXT: &str = concat!(
-    "Usage: cadaver [OPTIONS] URL\n",
+    "Usage: cadaver-rs [OPTIONS] URL\n",
     "  URL must be an absolute URI using the http: or https: scheme.\n",
     "Options:\n",
     "  -t, --tolerant            Allow cd/open into non-WebDAV enabled collection.\n",
@@ -18,7 +18,7 @@ pub(crate) const HELP_TEXT: &str = concat!(
     "  -V, --version             Display version information.\n",
     "  -h, --help                Display this help message.\n",
     "Please send bug reports and feature requests via ",
-    "<https://github.com/notroj/cadaver>\n",
+    "<https://github.com/jeduardo/cadaver-rs>\n",
 );
 
 pub(crate) const COMMANDS_HELP_TEXT: &str = concat!(
@@ -34,20 +34,7 @@ pub(crate) const COMMANDS_HELP_TEXT: &str = concat!(
     "quit=exit=bye\n",
 );
 
-#[cfg(feature = "readline")]
-pub(crate) const VERSION_TEXT: &str = concat!(
-    "cadaver 0.28\n",
-    "neon 0.36.0: Bundled build, IPv6, libxml 2.9.14, ",
-    "OpenSSL 3.0.22 25 Aug 2026 (thread-safe).\n",
-    "readline 8.2\n",
-);
-
-#[cfg(not(feature = "readline"))]
-pub(crate) const VERSION_TEXT: &str = concat!(
-    "cadaver 0.28\n",
-    "neon 0.36.0: Bundled build, IPv6, libxml 2.9.14, ",
-    "OpenSSL 3.0.22 25 Aug 2026 (thread-safe).\n",
-);
+pub(crate) const VERSION_TEXT: &str = "cadaver-rs 0.28\n";
 
 pub(crate) fn lock_text(lock: &Lock) -> String {
     let token = escape_terminal_controls(&lock.token);

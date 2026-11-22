@@ -235,7 +235,8 @@ impl EditTemporaryFile {
                 path: last_path.clone(),
                 source,
             })?;
-            let path = directory.join(format!("cadaver-edit-{suffix}{extension}"));
+            let filename = format!("cadaver-rs-edit-{suffix}{extension}");
+            let path = directory.join(filename);
             let mut options = OpenOptions::new();
             options.read(true).write(true).create_new(true);
             #[cfg(unix)]
@@ -505,7 +506,7 @@ mod tests {
     use std::{
         env,
         fs::{self, FileTimes, OpenOptions},
-        io::{Error, ErrorKind, Read, Seek, SeekFrom, Write},
+        io::{ErrorKind, Read, Seek, SeekFrom, Write},
         path::PathBuf,
         sync::atomic::{AtomicUsize, Ordering},
     };
@@ -594,6 +595,22 @@ mod tests {
             .expect("read replacement file");
 
         assert_eq!(b"edited contents".as_slice(), contents.as_slice());
+        fs::remove_dir_all(root).expect("remove test directory");
+    }
+
+    #[test]
+    fn edit_temporary_file_uses_rust_identity() {
+        let root = test_directory();
+        let temporary_file =
+            EditTemporaryFile::create(&root, "/readme.txt").expect("create temporary file");
+        let filename = temporary_file
+            .path()
+            .file_name()
+            .expect("temporary file has a filename")
+            .to_string_lossy();
+
+        assert!(filename.starts_with("cadaver-rs-edit-"));
+        temporary_file.remove().expect("remove temporary file");
         fs::remove_dir_all(root).expect("remove test directory");
     }
 
@@ -687,7 +704,7 @@ mod tests {
     #[test]
     fn regular_edit_file_open_does_not_block_on_fifos() {
         use rustix::fs::{CWD, Mode, mkfifoat};
-        use std::{sync::mpsc, thread, time::Duration};
+        use std::{io::Error, sync::mpsc, thread, time::Duration};
 
         let root = test_directory();
         let fifo = root.join("fifo");
