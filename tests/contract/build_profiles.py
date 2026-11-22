@@ -3,10 +3,13 @@
 
 import argparse
 import pathlib
+import shutil
 import subprocess
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+C_SOURCE = ROOT / "upstream" / "cadaver"
+READLINE_PATCH = ROOT / "tests/contract/patches/readline-profile.patch"
 COMMON_OPTIONS = ["--disable-nls", "--with-included-neon", "--with-ssl=openssl"]
 
 
@@ -14,10 +17,32 @@ def run(command, cwd):
     subprocess.run(command, cwd=cwd, check=True)
 
 
-def build_profile(output_dir, name, options):
+def prepare_source(output_dir, source_root=C_SOURCE, run_command=run):
+    if not (source_root / "neon" / "macros").is_dir():
+        raise RuntimeError(
+            "initialize the C submodule recursively before building profiles"
+        )
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    source_dir = output_dir / "source"
+    shutil.rmtree(source_dir, ignore_errors=True)
+    shutil.copytree(
+        source_root, source_dir, ignore=shutil.ignore_patterns(".git")
+    )
+    run_command(
+        ["git", "apply", "--unidiff-zero", str(READLINE_PATCH)], cwd=source_dir
+    )
+    if not (source_dir / "configure").is_file():
+        run_command([str(source_dir / "autogen.sh")], cwd=source_dir)
+    return source_dir
+
+
+def build_profile(source_dir, output_dir, name, options):
     build_dir = output_dir / name
     build_dir.mkdir(parents=True, exist_ok=True)
-    run([str(ROOT / "configure"), *COMMON_OPTIONS, *options], cwd=build_dir)
+    run(
+        [str(source_dir / "configure"), *COMMON_OPTIONS, *options], cwd=build_dir
+    )
     run(["make", "-j2", "cadaver"], cwd=build_dir)
     return build_dir
 
@@ -28,12 +53,15 @@ def main():
     args = parser.parse_args()
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
+    source_dir = prepare_source(output_dir)
 
-    enabled = build_profile(output_dir, "readline", [])
+    enabled = build_profile(source_dir, output_dir, "readline", [])
     config = (enabled / "config.h").read_text()
     if "#define HAVE_LIBREADLINE 1" not in config:
         raise RuntimeError("readline profile did not detect readline")
-    fallback = build_profile(output_dir, "no-readline", ["--disable-readline"])
+    fallback = build_profile(
+        source_dir, output_dir, "no-readline", ["--disable-readline"]
+    )
 
     print(enabled / "cadaver")
     print(fallback / "cadaver")
