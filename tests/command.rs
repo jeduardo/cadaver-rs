@@ -1,6 +1,6 @@
 #![expect(clippy::expect_used, reason = "test code")]
 
-use cadaver::command::{self, CommandInvocation};
+use cadaver_rs::command::{self, CommandInvocation};
 
 fn parse_line(input: &str) -> CommandInvocation {
     command::parse(input).expect("command line should parse")

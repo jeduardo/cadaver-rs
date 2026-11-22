@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use cadaver::config::{Config, ConfigEnvironment, OptionResponse};
+use cadaver_rs::config::{Config, ConfigEnvironment, OptionResponse};
 
 fn new_config() -> Config {
     Config::new(ConfigEnvironment {

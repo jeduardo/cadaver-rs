@@ -6,6 +6,12 @@ use std::{
     path::PathBuf,
 };
 
+const HELP_HINT: &str = "Try `cadaver-rs --help' for more information.\n";
+const NON_UNICODE: &str = concat!(
+    "cadaver-rs: command-line argument is not valid ",
+    "UTF-8.\n",
+);
+
 /// Selects the startup action.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CliAction {
@@ -64,13 +70,9 @@ impl Display for CliError {
             Self::InvalidOption
             | Self::UnknownLongOption(_)
             | Self::UnknownShortOption(_)
-            | Self::MissingValue => {
-                formatter.write_str("Try `cadaver --help' for more information.\n")
-            }
+            | Self::MissingValue => formatter.write_str(HELP_HINT),
             Self::TooManyUrls => formatter.write_str(crate::output::HELP_TEXT),
-            Self::NonUnicodeArgument(_) => {
-                formatter.write_str("cadaver: command-line argument is not valid UTF-8.\n")
-            }
+            Self::NonUnicodeArgument(_) => formatter.write_str(NON_UNICODE),
         }
     }
 }
@@ -83,10 +85,10 @@ impl CliError {
     pub fn stderr_message(&self) -> Option<String> {
         match self {
             Self::UnknownLongOption(option) => {
-                Some(format!("cadaver: unrecognized option '{option}'\n"))
+                Some(format!("cadaver-rs: unrecognized option '{option}'\n"))
             }
             Self::UnknownShortOption(option) => {
-                Some(format!("cadaver: invalid option -- '{option}'\n"))
+                Some(format!("cadaver-rs: invalid option -- '{option}'\n"))
             }
             Self::InvalidOption
             | Self::MissingValue

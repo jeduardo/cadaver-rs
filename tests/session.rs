@@ -65,7 +65,7 @@ fn respond_to_request(mut stream: TcpStream) {
 #[test]
 fn startup_url_connects_and_selects_the_connected_prompt() {
     let (address, server) = options_server();
-    let output = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .arg(format!("http://{address}/"))
         .env("HOME", "/tmp/cadaver-rust-session-test-home")
         .stdin(Stdio::null())

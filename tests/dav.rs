@@ -1,6 +1,6 @@
 #![expect(clippy::expect_used, reason = "test code")]
 
-use cadaver::dav::{
+use cadaver_rs::dav::{
     path::{PathKind, resolve_remote_path},
     resources::{ResourceError, VersionControlState, parse_multistatus},
     transfer::TransferError,

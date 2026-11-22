@@ -196,9 +196,10 @@ impl App {
             match input {
                 Ok(Some(line)) => {
                     if !self.config.utf8_enabled() && line.contains('\u{fffd}') {
-                        write_stdout(
-                            "cadaver: Warning: Character(s) could not be translated to UTF-8\n",
-                        )?;
+                        write_stdout(concat!(
+                            "cadaver-rs: Warning: Character(s) could not be ",
+                            "translated to UTF-8\n"
+                        ))?;
                     }
                     let utf8_was_enabled = self.config.utf8_enabled();
                     let outcome = self.execute_line(&line)?;
@@ -2884,7 +2885,7 @@ const COMMAND_SPECS: &[CommandSpec] = &[
     command_spec_entry(
         "about",
         "about",
-        Some("Information about this version of cadaver"),
+        Some("Information about this version of cadaver-rs"),
         0,
         Some(0),
         false,
@@ -3004,7 +3005,7 @@ fn report_cli_error(error: &CliError) -> ExitCode {
 }
 
 fn report_io_error(error: &io::Error) -> ExitCode {
-    let message = format!("cadaver: {error}\n");
+    let message = format!("cadaver-rs: {error}\n");
     let stderr = io::stderr();
     let mut output = stderr.lock();
     match output.write_all(message.as_bytes()) {

@@ -1,4 +1,4 @@
-//! A Rust implementation of the cadaver command-line client.
+//! A Rust implementation of the cadaver-rs command-line client.
 
 /// Startup argument handling and process output.
 pub mod app;

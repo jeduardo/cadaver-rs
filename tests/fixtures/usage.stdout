@@ -1,4 +1,4 @@
-Usage: cadaver [OPTIONS] URL
+Usage: cadaver-rs [OPTIONS] URL
   URL must be an absolute URI using the http: or https: scheme.
 Options:
   -t, --tolerant            Allow cd/open into non-WebDAV enabled collection.
@@ -6,4 +6,4 @@ Options:
   -p, --proxy=PROXY[:PORT]  Use proxy host PROXY and optional proxy port PORT.
   -V, --version             Display version information.
   -h, --help                Display this help message.
-Please send bug reports and feature requests via <https://github.com/notroj/cadaver>
+Please send bug reports and feature requests via <https://github.com/jeduardo/cadaver-rs>

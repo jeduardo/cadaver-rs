@@ -2,9 +2,9 @@
 
 use std::{ffi::OsString, path::Path};
 
-use cadaver::cli::{self, CliAction, CliError};
+use cadaver_rs::cli::{self, CliAction, CliError};
 
-fn parse_args(arguments: &[&str]) -> Result<cadaver::cli::CliOptions, CliError> {
+fn parse_args(arguments: &[&str]) -> Result<cadaver_rs::cli::CliOptions, CliError> {
     cli::parse(arguments.iter().map(OsString::from))
 }
 

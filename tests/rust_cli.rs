@@ -10,7 +10,7 @@ use std::io::{BufRead, BufReader, Read};
 
 #[test]
 fn help_short_matches_contract_stdout_and_status() {
-    let output = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .arg("-h")
         .output()
         .expect("failed to run cadaver");
@@ -22,7 +22,7 @@ fn help_short_matches_contract_stdout_and_status() {
 
 #[test]
 fn help_long_matches_contract_stdout_and_status() {
-    let output = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .arg("--help")
         .output()
         .expect("failed to run cadaver");
@@ -35,7 +35,7 @@ fn help_long_matches_contract_stdout_and_status() {
 #[test]
 fn invalid_options_print_the_help_hint_and_exit_255() {
     for argument in ["-e", "--bogus"] {
-        let output = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+        let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
             .arg(argument)
             .env("HOME", "/tmp/cadaver-rust-cli-test-home")
             .output()
@@ -57,7 +57,7 @@ fn invalid_options_print_the_help_hint_and_exit_255() {
 
 #[test]
 fn multiple_urls_print_usage_and_exit_255() {
-    let output = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .args(["http://example.test/", "extra"])
         .env("HOME", "/tmp/cadaver-rust-cli-test-home")
         .output()
@@ -70,7 +70,7 @@ fn multiple_urls_print_usage_and_exit_255() {
 
 #[test]
 fn missing_home_is_reported_before_startup_options() {
-    let output = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .arg("--help")
         .env_remove("HOME")
         .output()
@@ -86,7 +86,7 @@ fn missing_home_is_reported_before_startup_options() {
 
 #[test]
 fn eof_prints_prompt_and_newline() {
-    let output = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .env("HOME", "/tmp/cadaver-rust-cli-test-home")
         .stdin(Stdio::null())
         .output()
@@ -101,7 +101,7 @@ fn eof_prints_prompt_and_newline() {
 fn lls_spawn_error_is_reported_on_stdout() {
     let home = std::env::temp_dir().join(format!("cadaver-cli-lls-test-{}", std::process::id()));
     std::fs::create_dir_all(&home).expect("create test home");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .env("HOME", &home)
         .env("PATH", "")
         .stdin(Stdio::piped())
@@ -146,7 +146,7 @@ fn lls_exec_error_is_reported_as_an_execution_failure() {
         .permissions();
     permissions.set_mode(0o600);
     std::fs::set_permissions(&ls, permissions).expect("make fake ls non-executable");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .env("HOME", &home)
         .env("PATH", &bin)
         .stdin(Stdio::piped())
@@ -175,7 +175,7 @@ fn lls_exec_error_is_reported_as_an_execution_failure() {
 #[test]
 fn rc_file_runs_commands_before_the_prompt() {
     let rc_file = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/rc-echo.txt");
-    let output = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .arg("--rcfile")
         .arg(rc_file)
         .env("HOME", "/tmp/cadaver-rust-cli-test-home")
@@ -191,7 +191,7 @@ fn rc_file_runs_commands_before_the_prompt() {
 #[cfg(not(feature = "readline"))]
 #[test]
 fn plain_input_reads_and_runs_quit() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .env("HOME", "/tmp/cadaver-rust-cli-test-home")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -213,7 +213,7 @@ fn plain_input_reads_and_runs_quit() {
 #[cfg(all(not(feature = "readline"), unix))]
 #[test]
 fn plain_input_sigint_reports_signal_and_exits_255() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .env("HOME", "/tmp/cadaver-rust-cli-test-home")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -249,7 +249,7 @@ fn plain_input_sigint_reports_signal_and_exits_255() {
 #[cfg(feature = "readline")]
 #[test]
 fn version_long_matches_contract_stdout_and_status() {
-    let output = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .arg("--version")
         .output()
         .expect("failed to run cadaver");
@@ -262,7 +262,7 @@ fn version_long_matches_contract_stdout_and_status() {
 #[cfg(not(feature = "readline"))]
 #[test]
 fn version_long_matches_contract_stdout_and_status() {
-    let output = Command::new(env!("CARGO_BIN_EXE_cadaver"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
         .arg("--version")
         .output()
         .expect("failed to run cadaver");
@@ -273,4 +273,87 @@ fn version_long_matches_contract_stdout_and_status() {
         include_bytes!("fixtures/version-no-readline.stdout")
     );
     assert_eq!(output.stderr, Vec::<u8>::new());
+}
+
+#[test]
+fn executable_uses_the_rust_binary_name() {
+    let executable = std::path::Path::new(env!("CARGO_BIN_EXE_cadaver-rs"));
+
+    assert_eq!(
+        executable.file_stem().and_then(|name| name.to_str()),
+        Some("cadaver-rs")
+    );
+}
+
+#[test]
+fn help_identifies_the_rust_client() {
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
+        .arg("--help")
+        .env("HOME", "/tmp/cadaver-rust-cli-test-home")
+        .output()
+        .expect("failed to run cadaver");
+    let help = String::from_utf8_lossy(&output.stdout);
+
+    assert!(
+        help.starts_with("Usage: cadaver-rs [OPTIONS] URL\n"),
+        "{help}"
+    );
+    assert!(
+        help.contains("<https://github.com/jeduardo/cadaver-rs>"),
+        "{help}"
+    );
+    assert!(!help.contains("github.com/notroj/cadaver"), "{help}");
+}
+
+#[test]
+fn invalid_option_uses_the_rust_identity_in_diagnostics() {
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
+        .arg("--bogus")
+        .env("HOME", "/tmp/cadaver-rust-cli-test-home")
+        .output()
+        .expect("failed to run cadaver");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(stdout.contains("Try `cadaver-rs --help'"), "{stdout}");
+    assert_eq!(stderr, "cadaver-rs: unrecognized option '--bogus'\n");
+}
+
+#[test]
+fn about_help_uses_the_rust_identity() {
+    let process_id = std::process::id();
+    let directory_name = format!("cadaver-rs-about-test-{process_id}");
+    let root = std::env::temp_dir().join(directory_name);
+    std::fs::create_dir(&root).expect("create test directory");
+    let rc_file = root.join("commands");
+    std::fs::write(&rc_file, b"help about\nquit\n").expect("write rc file");
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
+        .arg("--rcfile")
+        .arg(&rc_file)
+        .env("HOME", &root)
+        .stdin(Stdio::null())
+        .output()
+        .expect("failed to run cadaver");
+    std::fs::remove_dir_all(&root).expect("remove test directory");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    assert_eq!(output.status.code(), Some(0));
+    assert!(
+        stdout.contains("Information about this version of cadaver-rs"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn version_uses_rust_identity_without_c_library_versions() {
+    let output = Command::new(env!("CARGO_BIN_EXE_cadaver-rs"))
+        .arg("--version")
+        .env("HOME", "/tmp/cadaver-rust-cli-test-home")
+        .output()
+        .expect("failed to run cadaver");
+    let version = String::from_utf8_lossy(&output.stdout);
+
+    assert!(version.starts_with("cadaver-rs 0.28\n"), "{version}");
+    assert!(!version.contains("neon"), "{version}");
+    assert!(!version.contains("readline 8.2"), "{version}");
 }
