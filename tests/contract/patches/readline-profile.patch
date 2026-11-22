@@ -1,0 +1,25 @@
+--- a/m4/readline.m4
++++ b/m4/readline.m4
+@@ -15 +15,5 @@
+-	AC_CHECK_LIB([readline], [readline])
++	cad_have_readline_lib=no
++	AC_CHECK_LIB([readline], [readline], [
++		LIBS="-lreadline $LIBS"
++		cad_have_readline_lib=yes
++	])
+@@ -22,0 +27,12 @@
++	AS_IF([test "$cad_have_readline_lib" = yes &&
++	       { test "$ac_cv_header_history_h" = yes ||
++	         test "$ac_cv_header_readline_history_h" = yes ||
++	         test "$ac_cv_header_readline_h" = yes ||
++	         test "$ac_cv_header_readline_readline_h" = yes; }], [
++		AC_DEFINE([HAVE_LIBREADLINE], [1],
++		          [Define if readline support is available])
++		msg_readline="enabled"
++	], [
++		msg_readline="disabled (library or header unavailable)"
++	])
++
+@@ -25,2 +40,0 @@
+-
+-	msg_readline="enabled"
