@@ -1,16 +1,16 @@
-open http://127.0.0.1:18080/
-get absent.txt
-get collection/readme.txt missing-parent/destination.txt
-resumeget collection/readme.txt resume-missing.txt
-put absent-local.txt
-mput absent-multi.txt
-quit
-dav:!> dav:/> Downloading `absent.txt' to `absent.txt':
+dav:!> open http://127.0.0.1:18080/
+dav:/> get absent.txt
+Downloading `absent.txt' to `absent.txt':
  failed:
 404 Not Found
-dav:/> Downloading `collection/readme.txt' to `missing-parent/destination.txt': failed:
+dav:/> get collection/readme.txt missing-parent/destination.txt
+Downloading `collection/readme.txt' to `missing-parent/destination.txt': failed:
 No such file or directory
-dav:/> Cannot resume download to `resume-missing.txt': No such file or directory
-dav:/> Uploading absent-local.txt to `/absent-local.txt': Could not open file: No such file or directory
-dav:/> Uploading absent-multi.txt to `/absent-multi.txt': Could not open file: No such file or directory
-dav:/> Connection to `127.0.0.1' closed.
+dav:/> resumeget collection/readme.txt resume-missing.txt
+Cannot resume download to `resume-missing.txt': No such file or directory
+dav:/> put absent-local.txt
+Uploading absent-local.txt to `/absent-local.txt': Could not open file: No such file or directory
+dav:/> mput absent-multi.txt
+Uploading absent-multi.txt to `/absent-multi.txt': Could not open file: No such file or directory
+dav:/> quit
+Connection to `127.0.0.1' closed.

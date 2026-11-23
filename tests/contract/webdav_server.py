@@ -217,12 +217,19 @@ class WebDAVServer:
     def start(self):
         if self._httpd is not None:
             return
-        try:
-            self._httpd = HTTPServer(("127.0.0.1", 18080), self._handler)
-        except OSError as error:
-            raise RuntimeError("WebDAV fixture could not bind 127.0.0.1:18080") from error
+        self._httpd = HTTPServer(("127.0.0.1", 0), self._handler)
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._thread.start()
+
+    @property
+    def port(self):
+        if self._httpd is None:
+            raise RuntimeError("WebDAV fixture is not running")
+        return self._httpd.server_address[1]
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.port}/"
 
     def reset(self):
         with self._lock:

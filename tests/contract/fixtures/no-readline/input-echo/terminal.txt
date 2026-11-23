@@ -1,4 +1,3 @@
-echo hello
-quit
-dav:!> hello 
-dav:!> 
+dav:!> echo hello
+hello 
+dav:!> quit

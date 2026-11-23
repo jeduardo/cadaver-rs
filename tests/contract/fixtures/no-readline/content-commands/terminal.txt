@@ -1,28 +1,28 @@
-open http://127.0.0.1:18080/
-cd collection
-cat readme.txt
-head readme.txt
-set pager /work/tests/contract/helpers/fake-pager.py
-less readme.txt
-more readme.txt
-set editor /work/tests/contract/helpers/fake-editor.py
-edit readme.txt
-quit
-dav:!> dav:/> dav:/collection/> Hello, WebDAV!
-dav:/collection/> Response status-code 200, headers:
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> cat readme.txt
+Hello, WebDAV!
+dav:/collection/> head readme.txt
+Response status-code 200, headers:
 • last-modified: Tue, 01 Jan 2019 00:00:00 GMT
 • date: Tue, 01 Jan 2019 00:00:00 GMT
 • content-length: 15
 • accept-ranges: bytes
-• server: BaseHTTP/0.6 Python/3.11.2
-dav:/collection/> dav:/collection/> Displaying `readme.txt':
+• server: BaseHTTP Python/3.15.2
+dav:/collection/> set pager /work/tests/contract/helpers/fake-pager.py
+dav:/collection/> less readme.txt
+Displaying `readme.txt':
 Hello, WebDAV!
-dav:/collection/> Displaying `readme.txt':
+dav:/collection/> more readme.txt
+Displaying `readme.txt':
 Hello, WebDAV!
-dav:/collection/> dav:/collection/> Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
+dav:/collection/> set editor /work/tests/contract/helpers/fake-editor.py
+dav:/collection/> edit readme.txt
+Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
  succeeded.
 edit: Running editor: `/work/tests/contract/helpers/fake-editor.py /tmp/cadaver-edit-XXXXXX.txt'...
 edit: Changes were made.
 Uploading changes to `/collection/readme.txt'
  succeeded.
-dav:/collection/> Connection to `127.0.0.1' closed.
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

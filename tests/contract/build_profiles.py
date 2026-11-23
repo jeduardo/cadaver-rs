@@ -6,15 +6,25 @@ import pathlib
 import shutil
 import subprocess
 
+from process_utils import terminate_process_group
+
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+BUILD_TIMEOUT_SECONDS = 1800
 C_SOURCE = ROOT / "upstream" / "cadaver"
 READLINE_PATCH = ROOT / "tests/contract/patches/readline-profile.patch"
 COMMON_OPTIONS = ["--disable-nls", "--with-included-neon", "--with-ssl=openssl"]
 
 
-def run(command, cwd):
-    subprocess.run(command, cwd=cwd, check=True)
+def run(command, cwd, timeout_seconds=BUILD_TIMEOUT_SECONDS):
+    process = subprocess.Popen(command, cwd=cwd, start_new_session=True)
+    try:
+        return_code = process.wait(timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        terminate_process_group(process)
+        raise
+    if return_code != 0:
+        raise subprocess.CalledProcessError(return_code, command)
 
 
 def prepare_source(output_dir, source_root=C_SOURCE, run_command=run):

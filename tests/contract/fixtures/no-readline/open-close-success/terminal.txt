@@ -1,7 +1,6 @@
-open http://127.0.0.1:18080/
-pwd
-close
-quit
-dav:!> dav:/> Current collection is `http://127.0.0.1:18080/'.
-dav:/> Connection to `127.0.0.1' closed.
-dav:!> 
+dav:!> open http://127.0.0.1:18080/
+dav:/> pwd
+Current collection is `http://127.0.0.1:18080/'.
+dav:/> close
+Connection to `127.0.0.1' closed.
+dav:!> quit

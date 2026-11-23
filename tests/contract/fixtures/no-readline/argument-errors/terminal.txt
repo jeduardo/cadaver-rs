@@ -1,16 +1,11 @@
-open one two
-close extra
-set
-unset
-describe
-lcd
-lls extra
-quit
-dav:!> The `open' command takes at most 1 argument:
+dav:!> open one two
+The `open' command takes at most 1 argument:
   open URL : Open connection to given URL
-dav:!> The `close' command takes no arguments:
+dav:!> close extra
+The `close' command takes no arguments:
   close : Close current connection
-dav:!> Options:
+dav:!> set
+Options:
         tolerant: off
        overwrite: on
        expect100: off
@@ -34,9 +29,13 @@ dav:!> Options:
        lockscope: exclusive
        lockdepth: infinite
      searchdepth: infinity
-dav:!> The `unset' command requires 1 argument:
+dav:!> unset
+The `unset' command requires 1 argument:
   unset [option] [value] : Unsets or clears value from option.
-dav:!> The `describe' command requires 1 argument:
+dav:!> describe
+The `describe' command requires 1 argument:
   describe option : Describe an option variable
-dav:!> dav:!> lls: cannot access 'extra': No such file or directory
-dav:!> 
+dav:!> lcd
+dav:!> lls extra
+ls: extra: No such file or directory
+dav:!> quit

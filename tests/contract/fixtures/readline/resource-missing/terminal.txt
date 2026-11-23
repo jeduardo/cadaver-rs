@@ -1,0 +1,25 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> delete absent.txt
+Deleting `/collection/absent.txt': failed:
+404 Not Found
+dav:/collection/> copy absent.txt missing-copy.txt
+Copying `/collection/absent.txt' to `/collection/missing-copy.txt': failed:
+404 Not Found
+dav:/collection/> move absent.txt missing-move.txt
+Moving `/collection/absent.txt' to `/collection/missing-move.txt': failed:
+404 Not Found
+dav:/collection/> rm absent.txt
+Deleting `/collection/absent.txt': failed:
+404 Not Found
+dav:/collection/> cp absent.txt missing-alias-copy.txt
+Copying `/collection/absent.txt' to `/collection/missing-alias-copy.txt': failed:
+404 Not Found
+dav:/collection/> mv absent.txt missing-alias-move.txt
+Moving `/collection/absent.txt' to `/collection/missing-alias-move.txt': failed:
+404 Not Found
+dav:/collection/> ls missing
+Listing collection `/collection/missing/': failed:
+404 Not Found
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.
