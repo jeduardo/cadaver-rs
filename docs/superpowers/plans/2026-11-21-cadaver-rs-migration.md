@@ -258,12 +258,13 @@ repository, and contains no Neon claim.
 **Files:**
 - Verify the history, submodule, Rust package, contract scripts, and README.
 
-- [ ] Initialize nested submodules and confirm the C submodule remains clean.
-- [ ] Run Rust formatting, default and no-readline tests, Python contract tests,
+- [x] Initialize nested submodules and confirm the C submodule remains clean.
+- [x] Run Rust formatting, default and no-readline tests, Python contract tests,
   and the four-target contract matrix.
-- [ ] Check all changed files for whitespace errors and confirm the original
-  checkout has no changes from this migration.
-- [ ] Confirm the new repository's commits are local only. Do not push.
+- [x] Check source and documentation whitespace. Preserve trailing spaces in
+  captured terminal fixtures, and confirm the original checkout has no tracked
+  changes from this migration.
+- [x] Confirm the new repository's commits are local only. Do not push.
 
 **Verification:**
 
@@ -274,7 +275,7 @@ cargo test --locked
 cargo test --locked --no-default-features
 python3 -m unittest discover -s tests/contract -v
 python3 tests/contract/run_matrix.py --output-dir /tmp/cadaver-rs-contract
-git diff --check
+git diff --check 1abfdec -- . ':(exclude)tests/contract/fixtures/**'
 git status --short
 ```
 
