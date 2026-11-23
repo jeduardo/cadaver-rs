@@ -1,16 +1,10 @@
-set lockscope bad
-set lockdepth 9
-set searchdepth 1
-set
-set searchdepth 2
-set debug nonsense
-set unknown x
-set tolerant maybe
-set
-quit
-dav:!> Invalid value for lockscope. Try `set lockscope' for more info.
-dav:!> Invalid value for lockdepth. Try `set lockdepth' for more info.
-dav:!> dav:!> Options:
+dav:!> set lockscope bad
+Invalid value for lockscope. Try `set lockscope' for more info.
+dav:!> set lockdepth 9
+Invalid value for lockdepth. Try `set lockdepth' for more info.
+dav:!> set searchdepth 1
+dav:!> set
+Options:
         tolerant: off
        overwrite: on
        expect100: off
@@ -34,10 +28,15 @@ dav:!> dav:!> Options:
        lockscope: exclusive
        lockdepth: infinite
      searchdepth: 1
-dav:!> dav:!> Debug option nonsense unknown.
-dav:!> Unknown option: unknown.
-dav:!> tolerant is a boolean option.
-dav:!> Options:
+dav:!> set searchdepth 2
+dav:!> set debug nonsense
+Debug option nonsense unknown.
+dav:!> set unknown x
+Unknown option: unknown.
+dav:!> set tolerant maybe
+tolerant is a boolean option.
+dav:!> set
+Options:
         tolerant: off
        overwrite: on
        expect100: off
@@ -61,4 +60,4 @@ dav:!> Options:
        lockscope: exclusive
        lockdepth: infinite
      searchdepth: infinity
-dav:!> 
+dav:!> quit

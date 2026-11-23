@@ -1,3 +1,4 @@
+import os
 import shutil
 import sys
 import tempfile
@@ -118,6 +119,103 @@ class ContractTests(unittest.TestCase):
         (profile / "stdout.txt").write_bytes(b"override\n")
         self.assertEqual(fixture_directory(self.root, "readline", "sample"), profile)
         self.assertEqual(fixture_directory(self.root, "no-readline", "sample"), self.common)
+
+    def test_implementation_fixture_precedes_profile_then_common(self):
+        profile = self.root / "readline" / "sample"
+        profile.mkdir(parents=True)
+        rust = self.root / "rust" / "readline" / "sample"
+        rust.mkdir(parents=True)
+        common_only = self.root / "common" / "common-only"
+        common_only.mkdir()
+
+        self.assertEqual(
+            fixture_directory(
+                self.root, "readline", "sample", implementation="rust"
+            ),
+            rust,
+        )
+        self.assertEqual(
+            fixture_directory(
+                self.root, "readline", "sample", implementation="c"
+            ),
+            profile,
+        )
+        self.assertEqual(
+            fixture_directory(
+                self.root, "no-readline", "common-only",
+                implementation="rust",
+            ),
+            common_only,
+        )
+
+    def test_run_cases_continues_after_a_failed_case(self):
+        from unittest.mock import patch
+        from run import run_cases
+
+        later = Case("later", (), b"", False, 2, 0, self.common)
+        with patch(
+            "run.run_case",
+            side_effect=[AssertionError("mismatch"), None],
+        ):
+            outcomes = run_cases(
+                self.root / "child",
+                [self.case, later],
+                self.root,
+                "readline",
+                "rust",
+            )
+
+        self.assertEqual(
+            [(outcome.case_id, outcome.status) for outcome in outcomes],
+            [("sample", "FAIL"), ("later", "PASS")],
+        )
+
+    def test_rust_fixture_update_keeps_shared_fixtures_unchanged(self):
+        from run import update_fixture_for_target
+
+        before = {
+            path.name: path.read_bytes() for path in self.common.iterdir()
+        }
+        actual = {
+            "status.txt": b"0\n",
+            "stdout.txt": b"cadaver-rs\n",
+            "stderr.txt": b"",
+        }
+
+        destination = update_fixture_for_target(
+            self.root, "rust", "readline", "sample", actual
+        )
+
+        self.assertEqual(
+            destination, self.root / "rust" / "readline" / "sample"
+        )
+        self.assertEqual(
+            {path.name: path.read_bytes() for path in self.common.iterdir()},
+            before,
+        )
+        self.assertEqual(
+            fixture_directory(
+                self.root, "readline", "sample", implementation="rust"
+            ),
+            destination,
+        )
+
+    def test_rust_fixture_update_removes_override_when_shared_matches(self):
+        from run import update_fixture_for_target
+
+        override = self.root / "rust" / "readline" / "sample"
+        override.mkdir(parents=True)
+        (override / "stale.txt").write_bytes(b"stale")
+        actual = {
+            path.name: path.read_bytes() for path in self.common.iterdir()
+        }
+
+        destination = update_fixture_for_target(
+            self.root, "rust", "readline", "sample", actual
+        )
+
+        self.assertEqual(destination, self.common)
+        self.assertFalse(override.exists())
 
     def test_outcome_callback_runs_and_default_does_not_rewrite(self):
         called = []
@@ -282,6 +380,34 @@ class ContractTests(unittest.TestCase):
             "status.txt": b"0\n", "stdout.txt": b"readline\n", "stderr.txt": b""})
         self.assertFalse((profile_root / "readline" / "sample").exists())
 
+    def test_case_helper_paths_resolve_to_contract_root(self):
+        from unittest.mock import patch
+        import run as runner
+
+        helper_path = "/work/tests/contract/helpers/fake-editor.py"
+        case = Case(
+            "helper-path", (),
+            ("set editor " + helper_path + "\n").encode(),
+            False, 2, 0, self.common,
+            environment={"EDITOR": helper_path},
+        )
+        captured = {}
+
+        def capture_run_program(binary, arguments, input_bytes, cwd, env,
+                                use_pty, timeout_seconds, **kwargs):
+            captured["input_bytes"] = input_bytes
+            captured["environment"] = env
+            return RunResult(0, b"", b"", b"", False)
+
+        with patch.object(runner, "run_program", capture_run_program):
+            with patch.object(runner, "compare_result"):
+                run_case(self.root / "unused", case, self.root, "readline")
+
+        contract_root = Path(__file__).resolve().parent
+        expected = str(contract_root / "helpers" / "fake-editor.py")
+        self.assertIn(os.fsencode(expected), captured["input_bytes"])
+        self.assertEqual(captured["environment"]["EDITOR"], expected)
+
     def test_setup_receives_home_work_and_server_before_process_runs(self):
         from cases import Case
         import run as runner
@@ -338,6 +464,33 @@ class ContractTests(unittest.TestCase):
         from cases import CASES
         case = next(case for case in CASES if case.id == "local-commands")
         self.assertEqual(case.input_bytes, b"lpwd\nlcd .\nlpwd\nlls .\nquit\n")
+
+    def test_raw_mode_gate_is_used_only_for_c_readline(self):
+        from unittest.mock import patch
+
+        case = Case("sample", (), b"", True, 2, 0, self.common)
+        (self.common / "terminal.txt").write_bytes(b"prompt")
+        binary = self.root / "child"
+        workspace = self.root / "workspace"
+        results = (
+            ("c", "readline", True),
+            ("c", "no-readline", False),
+            ("rust", "readline", False),
+        )
+        for implementation, profile, expected in results:
+            with self.subTest(implementation=implementation, profile=profile):
+                with patch("run.WORKSPACE", workspace), patch(
+                    "run.run_program",
+                    return_value=RunResult(0, b"", b"", b"prompt", False),
+                ) as run_program:
+                    run_case(
+                        binary, case, self.root, profile,
+                        implementation=implementation,
+                    )
+
+                self.assertEqual(
+                    run_program.call_args.kwargs["wait_for_raw_mode"], expected
+                )
 
     def test_successful_open_case_checks_connected_session(self):
         from cases import CASES

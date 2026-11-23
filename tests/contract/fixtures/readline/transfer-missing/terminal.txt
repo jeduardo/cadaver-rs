@@ -1,0 +1,16 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> get absent.txt
+Downloading `absent.txt' to `absent.txt':
+ failed:
+404 Not Found
+dav:/> get collection/readme.txt missing-parent/destination.txt
+Downloading `collection/readme.txt' to `missing-parent/destination.txt': failed:
+No such file or directory
+dav:/> resumeget collection/readme.txt resume-missing.txt
+Cannot resume download to `resume-missing.txt': No such file or directory
+dav:/> put absent-local.txt
+Uploading absent-local.txt to `/absent-local.txt': Could not open file: No such file or directory
+dav:/> mput absent-multi.txt
+Uploading absent-multi.txt to `/absent-multi.txt': Could not open file: No such file or directory
+dav:/> quit
+Connection to `127.0.0.1' closed.

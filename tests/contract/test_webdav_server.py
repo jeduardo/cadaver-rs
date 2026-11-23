@@ -21,12 +21,18 @@ class WebDAVServerTests(unittest.TestCase):
         self.server.reset()
 
     def request(self, method, path, body=None, headers=None):
-        connection = http.client.HTTPConnection("127.0.0.1", 18080, timeout=3)
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", self.server.port, timeout=3
+        )
         connection.request(method, path, body=body, headers=headers or {})
         response = connection.getresponse()
         result = response.status, response.read(), dict(response.getheaders())
         connection.close()
         return result
+
+    def test_server_uses_an_available_loopback_port(self):
+        self.assertNotEqual(self.server.port, 18080)
+        self.assertEqual(self.request("GET", "/collection/readme.txt")[0], 200)
 
     def test_reset_has_deterministic_resources(self):
         state = self.server.snapshot()
@@ -77,11 +83,23 @@ class WebDAVServerTests(unittest.TestCase):
         with self.server._lock:
             self.server._resources[original.path] = original
             self.server._resources[original_dir.path] = original_dir
-        self.assertEqual(self.request("COPY", "/collection/", headers={"Destination": "http://127.0.0.1:18080/copied/"})[0], 201)
+        self.assertEqual(
+            self.request(
+                "COPY", "/collection/",
+                headers={"Destination": f"{self.server.url}copied/"},
+            )[0],
+            201,
+        )
         copied = self.server.snapshot()
         self.assertEqual(copied["/copied/"], type(original_dir)("/copied/", True, b"", original_dir.modified, original_dir.properties, original_dir.lock_token, original_dir.versions, original_dir.labels))
         self.assertEqual(copied["/copied/readme.txt"], type(original)("/copied/readme.txt", False, original.content, original.modified, original.properties, original.lock_token, original.versions, original.labels))
-        self.assertEqual(self.request("MOVE", "/copied/", headers={"Destination": "http://127.0.0.1:18080/moved/"})[0], 201)
+        self.assertEqual(
+            self.request(
+                "MOVE", "/copied/",
+                headers={"Destination": f"{self.server.url}moved/"},
+            )[0],
+            201,
+        )
         moved = self.server.snapshot()
         self.assertNotIn("/copied/", moved)
         self.assertNotIn("/copied/readme.txt", moved)
@@ -92,23 +110,22 @@ class WebDAVServerTests(unittest.TestCase):
         self.assertNotIn("/moved/readme.txt", self.server.snapshot())
 
     def test_exceptional_context_exit_closes_server(self):
-        self.server.close()
+        server = WebDAVServer()
+        with self.assertRaisesRegex(ValueError, "expected"):
+            with server:
+                port = server.port
+                raise ValueError("expected")
+        connection = socket.socket()
         try:
-            with self.assertRaisesRegex(ValueError, "expected"):
-                with WebDAVServer() as server:
-                    server.start()
-                    raise ValueError("expected")
-            connection = socket.socket()
-            try:
-                connection.settimeout(1)
-                self.assertNotEqual(connection.connect_ex(("127.0.0.1", 18080)), 0)
-            finally:
-                connection.close()
+            connection.settimeout(1)
+            self.assertNotEqual(connection.connect_ex(("127.0.0.1", port)), 0)
         finally:
-            self.server.start()
+            connection.close()
 
     def test_propfind_consumes_body_before_keepalive_request(self):
-        connection = http.client.HTTPConnection("127.0.0.1", 18080, timeout=3)
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", self.server.port, timeout=3
+        )
         try:
             connection.request(
                 "PROPFIND", "/", body=b"<D:propfind xmlns:D='DAV:'/>",
@@ -175,17 +192,40 @@ class WebDAVServerTests(unittest.TestCase):
         self.assertIn(b"<D:collection/>", body)
         ET.fromstring(body)
         self.assertEqual(self.request("MKCOL", "/new/")[0], 201)
-        self.assertEqual(self.request("MOVE", "/collection/readme.txt", headers={"Destination": "http://127.0.0.1:18080/collection/moved.txt"})[0], 201)
+        self.assertEqual(
+            self.request(
+                "MOVE", "/collection/readme.txt",
+                headers={
+                    "Destination": (
+                        f"{self.server.url}collection/" "moved.txt"
+                    ),
+                },
+            )[0],
+            201,
+        )
         self.assertIn("/collection/moved.txt", self.server.snapshot())
-        self.assertEqual(self.request("COPY", "/collection/moved.txt", headers={"Destination": "http://127.0.0.1:18080/collection/copy.txt"})[0], 201)
-        self.assertEqual(self.server.snapshot()["/collection/copy.txt"].content, b"Hello, WebDAV!\n")
+        self.assertEqual(
+            self.request(
+                "COPY", "/collection/moved.txt",
+                headers={
+                    "Destination": (
+                        f"{self.server.url}collection/" "copy.txt"
+                    ),
+                },
+            )[0],
+            201,
+        )
+        self.assertEqual(
+            self.server.snapshot()["/collection/copy.txt"].content,
+            b"Hello, WebDAV!\n",
+        )
         self.assertEqual(self.request("DELETE", "/collection/copy.txt")[0], 204)
         self.assertNotIn("/collection/copy.txt", self.server.snapshot())
 
     def test_copy_and_move_preserve_bytes_and_update_resources(self):
         self.assertEqual(self.request(
             "COPY", "/collection/readme.txt",
-            headers={"Destination": "http://127.0.0.1:18080/copied.txt"},
+            headers={"Destination": f"{self.server.url}copied.txt"},
         )[0], 201)
         self.assertEqual(
             self.server.snapshot()["/copied.txt"].content,
@@ -193,7 +233,7 @@ class WebDAVServerTests(unittest.TestCase):
         )
         self.assertEqual(self.request(
             "MOVE", "/copied.txt",
-            headers={"Destination": "http://127.0.0.1:18080/moved.txt"},
+            headers={"Destination": f"{self.server.url}moved.txt"},
         )[0], 201)
         state = self.server.snapshot()
         self.assertNotIn("/copied.txt", state)

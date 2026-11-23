@@ -1,0 +1,7 @@
+dav:!> lpwd
+Local directory: /tmp/cadaver-contract/work
+dav:!> lcd .
+dav:!> lpwd
+Local directory: /tmp/cadaver-contract/work
+dav:!> lls .
+dav:!> quit

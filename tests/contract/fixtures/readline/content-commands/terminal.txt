@@ -1,0 +1,28 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> cat readme.txt
+Hello, WebDAV!
+dav:/collection/> head readme.txt
+Response status-code 200, headers:
+• last-modified: Tue, 01 Jan 2019 00:00:00 GMT
+• date: Tue, 01 Jan 2019 00:00:00 GMT
+• content-length: 15
+• accept-ranges: bytes
+• server: BaseHTTP Python/3.15.2
+dav:/collection/> set pager /Users/jeduardo/src/github.com/jeduardo/cadaver-rs/t ests/contract/helpers/fake-pager.py
+dav:/collection/> less readme.txt
+Displaying `readme.txt':
+Hello, WebDAV!
+dav:/collection/> more readme.txt
+Displaying `readme.txt':
+Hello, WebDAV!
+dav:/collection/> set editor /Users/jeduardo/src/github.com/jeduardo/cadaver-rs/ tests/contract/helpers/fake-editor.py
+dav:/collection/> edit readme.txt
+Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
+ succeeded.
+edit: Running editor: `/work/tests/contract/helpers/fake-editor.py /tmp/cadaver-edit-XXXXXX.txt'...
+edit: Changes were made.
+Uploading changes to `/collection/readme.txt'
+ succeeded.
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

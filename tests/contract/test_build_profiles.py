@@ -1,6 +1,7 @@
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -42,6 +43,17 @@ class BuildProfilesTest(unittest.TestCase):
                 (source_root / "m4/readline.m4").read_bytes(),
             )
             self.assertFalse((source_root / "configure").exists())
+
+    def test_build_command_timeout_terminates_child(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            command = [
+                sys.executable, "-c", "import time; time.sleep(30)",
+            ]
+            with self.assertRaises(subprocess.TimeoutExpired):
+                build_profiles.run(
+                    command, pathlib.Path(temporary_directory),
+                    timeout_seconds=0.1,
+                )
 
     def test_builds_c_submodule_readline_and_fallback_profiles(self):
         c_source = ROOT / "upstream" / "cadaver"

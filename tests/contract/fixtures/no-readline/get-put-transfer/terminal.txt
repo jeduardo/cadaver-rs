@@ -1,23 +1,23 @@
-open http://127.0.0.1:18080/
-cd collection
-get readme.txt 'readme copy.txt'
-resumeget readme.txt download-target.txt
-put 'upload space-☃.txt' 'standalone upload-☃.txt'
-mget readme.txt second.txt
-mput 'upload space-☃.txt' 'second upload.txt'
-quit
-dav:!> dav:/> dav:/collection/> Downloading `readme.txt' to `readme copy.txt':
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> get readme.txt 'readme copy.txt'
+Downloading `readme.txt' to `readme copy.txt':
  succeeded.
-dav:/collection/> Downloading `readme.txt' to `download-target.txt':
+dav:/collection/> resumeget readme.txt download-target.txt
+Downloading `readme.txt' to `download-target.txt':
  succeeded.
-dav:/collection/> Uploading upload space-☃.txt to `/collection/standalone%20upload-%e2%98%83.txt':
+dav:/collection/> put 'upload space-☃.txt' 'standalone upload-☃.txt'
+Uploading upload space-☃.txt to `/collection/standalone%20upload-%e2%98%83.txt':
  succeeded.
-dav:/collection/> Downloading `readme.txt' to `readme.txt':
+dav:/collection/> mget readme.txt second.txt
+Downloading `readme.txt' to `readme.txt':
  succeeded.
 Downloading `second.txt' to `second.txt':
  succeeded.
-dav:/collection/> Uploading upload space-☃.txt to `/collection/upload%20space-%e2%98%83.txt':
+dav:/collection/> mput 'upload space-☃.txt' 'second upload.txt'
+Uploading upload space-☃.txt to `/collection/upload%20space-%e2%98%83.txt':
  succeeded.
 Uploading second upload.txt to `/collection/second%20upload.txt':
  succeeded.
-dav:/collection/> Connection to `127.0.0.1' closed.
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

@@ -219,7 +219,8 @@ CASES = (
         "set\nset searchdepth 2\nset debug nonsense\n"
         "set unknown x\nset tolerant maybe\nset\nquit\n"
     )),
-    c("local-commands", commands="lpwd\nlcd .\nlpwd\nlls .\nquit\n"),
+    c("local-commands", commands="lpwd\nlcd .\nlpwd\nlls .\nquit\n",
+      terminal_normalizations=((rb"/private/tmp/", b"/tmp/"),)),
     c("argument-errors", commands=(
         "open one two\nclose extra\nset\nunset\ndescribe\n"
         "lcd\nlls extra\nquit\n"

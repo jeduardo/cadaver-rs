@@ -1,11 +1,5 @@
-h
-?
-about
-help open
-open
-close
-quit
-dav:!> Available commands: 
+dav:!> h
+Available commands: 
  ls         cd         pwd        put        get        resumeget  mget       
  mput       edit       head       less       mkcol      cat        delete     
  rmcol      copy       move       rename     lock       unlock     discover   
@@ -13,7 +7,8 @@ dav:!> Available commands:
  label      propnames  chexec     propget    propdel    propset    search     
  set        open       close      echo       quit       unset      lcd        
  lls        lpwd       logout     help       describe   about      Aliases: rm=delete, mkdir=mkcol, mv=move, cp=copy, more=less, quit=exit=bye
-dav:!> Available commands: 
+dav:!> ?
+Available commands: 
  ls         cd         pwd        put        get        resumeget  mget       
  mput       edit       head       less       mkcol      cat        delete     
  rmcol      copy       move       rename     lock       unlock     discover   
@@ -21,11 +16,15 @@ dav:!> Available commands:
  label      propnames  chexec     propget    propdel    propset    search     
  set        open       close      echo       quit       unset      lcd        
  lls        lpwd       logout     help       describe   about      Aliases: rm=delete, mkdir=mkcol, mv=move, cp=copy, more=less, quit=exit=bye
-dav:!> cadaver 0.28
-neon 0.36.0: Bundled build, IPv6, libxml 2.9.14, OpenSSL 3.0.22 25 Aug 2026 (thread-safe).
-dav:!>  `open URL'   Open connection to given URL
-dav:!> The `open' command requires 1 argument:
+dav:!> about
+cadaver 0.28
+neon 0.36.0: Bundled build, IPv6, Expat 2.7.4, OpenSSL 3.5.9 29 Sep 2026 (thread-safe).
+dav:!> help open
+ `open URL'   Open connection to given URL
+dav:!> open
+The `open' command requires 1 argument:
   open URL : Open connection to given URL
-dav:!> The `close' command can only be used when connected to the server.
+dav:!> close
+The `close' command can only be used when connected to the server.
 Try running `open' first (see `help open' for more details).
-dav:!> 
+dav:!> quit

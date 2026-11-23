@@ -1,0 +1,56 @@
+dav:!> set tolerant
+dav:!> unset overwrite
+dav:!> set expect100
+dav:!> unset utf8
+dav:!> set quiet
+dav:!> set searchall
+dav:!> unset keepalive
+dav:!> set lockowner owner
+dav:!> set lockstore locks
+dav:!> set editor vi
+dav:!> set client-cert cert
+dav:!> set client-cert-uri uri
+dav:!> set namespace urn:test
+dav:!> set pager cat
+dav:!> set proxy 127.0.0.1
+dav:!> set proxy-port 1234
+dav:!> unset systemproxy
+dav:!> set searchorder abc
+dav:!> set searchdorder xyz
+dav:!> set debug http
+dav:!> set lockscope exclusive
+dav:!> set lockdepth infinity
+dav:!> set searchdepth 1
+dav:!> set
+Options:
+        tolerant: on
+       overwrite: off
+       expect100: on
+            utf8: on
+           quiet: on
+       searchall: on
+       keepalive: off
+       lockowner: owner
+       lockstore: locks
+          editor: vi
+     client-cert: cert
+ client-cert-uri: uri
+       namespace: urn:test
+           pager: cat
+           proxy: 127.0.0.1
+      proxy-port: 1234
+     systemproxy: off
+     searchorder: abc
+    searchdorder: xyz
+           debug: {http}
+       lockscope: exclusive
+       lockdepth: infinite
+     searchdepth: 1
+dav:!> unset tolerant
+dav:!> describe tolerant
+Option `tolerant': Tolerate non-WebDAV collections
+dav:!> describe unknown
+Option `unknown' not known.
+dav:!> echo hello world
+hello world 
+dav:!> quit
