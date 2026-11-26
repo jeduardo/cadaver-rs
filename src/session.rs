@@ -1494,7 +1494,18 @@ fn certificate_error_detail(error: &TlsError) -> String {
 }
 
 fn can_prompt_for_certificate(error: &TlsError) -> bool {
-    error.to_string().contains("CaUsedAsEndEntity")
+    let error_detail = error.to_string();
+    let apple_certificate_policy_error = matches!(
+        error,
+        TlsError::InvalidCertificate(rustls::CertificateError::Other(_))
+    ) && {
+        let error_detail = error_detail.to_ascii_lowercase();
+        error_detail.contains("certificate is not standards compliant")
+            || error_detail.contains("invalid certificate subject name")
+    };
+
+    apple_certificate_policy_error
+        || error_detail.contains("CaUsedAsEndEntity")
         || matches!(
             error,
             TlsError::InvalidCertificate(
@@ -1622,9 +1633,9 @@ mod tests {
     #![expect(clippy::expect_used, reason = "test code")]
 
     use super::{
-        DavSession, Pkcs12, SessionError, install_crypto_provider, is_wrong_version_error,
-        load_pkcs12_identity, pkcs12_friendly_name, read_bounded_body, request_url,
-        session_redirect_policy,
+        DavSession, Pkcs12, SessionError, can_prompt_for_certificate, install_crypto_provider,
+        is_wrong_version_error, load_pkcs12_identity, pkcs12_friendly_name, read_bounded_body,
+        request_url, session_redirect_policy,
     };
     use crate::{
         dav::locks::{Lock, LockDepth, LockScope, LockTimeout},
@@ -1644,9 +1655,32 @@ mod tests {
     use std::{
         io::{Cursor, Read, Write},
         net::{TcpListener, TcpStream},
+        sync::Arc,
         thread,
         time::{Duration, Instant},
     };
+
+    #[test]
+    fn prompts_for_macos_certificate_policy_errors_without_accepting_other_errors() {
+        let macos_error = rustls::Error::InvalidCertificate(rustls::CertificateError::Other(
+            rustls::OtherError(Arc::new(std::io::Error::other(
+                "certificate is not standards compliant: -67901",
+            ))),
+        ));
+        let subject_name_error = rustls::Error::InvalidCertificate(
+            rustls::CertificateError::Other(rustls::OtherError(Arc::new(std::io::Error::other(
+                "An invalid certificate subject name was encountered.: -67655",
+            )))),
+        );
+        let unrelated_error =
+            rustls::Error::InvalidCertificate(rustls::CertificateError::Other(rustls::OtherError(
+                Arc::new(std::io::Error::other("unclassified certificate error")),
+            )));
+
+        assert!(can_prompt_for_certificate(&macos_error));
+        assert!(can_prompt_for_certificate(&subject_name_error));
+        assert!(!can_prompt_for_certificate(&unrelated_error));
+    }
 
     #[test]
     fn request_url_rejects_an_absolute_url_from_another_origin() {
@@ -1955,6 +1989,46 @@ mod tests {
     }
 
     #[test]
+    fn accept_with_timeout_returns_a_blocking_stream() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");
+        listener
+            .set_nonblocking(true)
+            .expect("set test server nonblocking");
+        let address = listener.local_addr().expect("get test server address");
+        let (connected_sender, connected_receiver) = std::sync::mpsc::channel();
+        let (release_sender, release_receiver) = std::sync::mpsc::channel();
+        let client = thread::spawn(move || {
+            let _stream = TcpStream::connect(address).expect("connect test client");
+            connected_sender.send(()).expect("signal client connection");
+            release_receiver.recv().expect("wait for test read");
+        });
+        let mut stream = accept_with_timeout(&listener).expect("accept test connection");
+        connected_receiver
+            .recv()
+            .expect("wait for client connection");
+        stream
+            .set_read_timeout(Some(Duration::from_millis(100)))
+            .expect("set test read timeout");
+
+        let mut byte = [0_u8; 1];
+        let read_started = Instant::now();
+        let read_result = stream.read(&mut byte);
+        let read_duration = read_started.elapsed();
+        release_sender.send(()).expect("release test client");
+        client.join().expect("join test client");
+
+        let read_error = read_result.expect_err("read should time out without request data");
+        assert!(matches!(
+            read_error.kind(),
+            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+        ));
+        assert!(
+            read_duration >= Duration::from_millis(50),
+            "read returned before its timeout: {read_duration:?}"
+        );
+    }
+
+    #[test]
     fn same_origin_redirect_is_followed() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind redirect server");
         listener
@@ -2004,7 +2078,12 @@ mod tests {
         let deadline = Instant::now().checked_add(Duration::from_secs(2))?;
         loop {
             match listener.accept() {
-                Ok((stream, _)) => return Some(stream),
+                Ok((stream, _)) => {
+                    stream
+                        .set_nonblocking(false)
+                        .expect("set accepted stream blocking");
+                    return Some(stream);
+                }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                     if Instant::now() >= deadline {
                         return None;
