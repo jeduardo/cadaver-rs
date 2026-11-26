@@ -1,0 +1,7 @@
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> get collection/readme.txt existing-target.txt
+[?2004l[?2004hEnter local filename for `collection/readme.txt': alternate.txt
+[?2004lDownloading `collection/readme.txt' to `alternate.txt':
+ succeeded.
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

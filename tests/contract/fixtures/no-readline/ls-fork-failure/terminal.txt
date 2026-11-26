@@ -1,0 +1,4 @@
+lls .
+quit
+dav:!> Error forking ls: Resource temporarily unavailable
+dav:!> 

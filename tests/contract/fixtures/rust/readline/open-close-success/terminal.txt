@@ -1,0 +1,6 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lpwd[?2004l
+Current collection is `http://127.0.0.1:18080/'.
+[?2004h[?2026h[Kdav:/> [7C[?2026lclose[?2004l
+Connection to `127.0.0.1' closed.
+[?2004h[?2026h[Kdav:!> [7C[?2026lquit[?2004l

@@ -1,0 +1,57 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lset tolerant[?2004l
+[?2004h[?2026h[Kdav:!> [7C[?2026lunset overwrite[?2004l
+[?2004h[?2026h[Kdav:!> [7C[?2026lset expect100[?2004l
+[?2004h[?2026h[Kdav:!> [7C[?2026lunset utf8[?2004l
+[?2004hdav:!> set quiet
+[?2004l[?2004hdav:!> set searchall
+[?2004l[?2004hdav:!> unset keepalive
+[?2004l[?2004hdav:!> set lockowner owner
+[?2004l[?2004hdav:!> set lockstore locks
+[?2004l[?2004hdav:!> set editor vi
+[?2004l[?2004hdav:!> set client-cert cert
+[?2004l[?2004hdav:!> set client-cert-uri uri
+[?2004l[?2004hdav:!> set namespace urn:test
+[?2004l[?2004hdav:!> set pager cat
+[?2004l[?2004hdav:!> set proxy 127.0.0.1
+[?2004l[?2004hdav:!> set proxy-port 1234
+[?2004l[?2004hdav:!> unset systemproxy
+[?2004l[?2004hdav:!> set searchorder abc
+[?2004l[?2004hdav:!> set searchdorder xyz
+[?2004l[?2004hdav:!> set debug http
+[?2004l[?2004hdav:!> set lockscope exclusive
+[?2004l[?2004hdav:!> set lockdepth infinity
+[?2004l[?2004hdav:!> set searchdepth 1
+[?2004l[?2004hdav:!> set
+[?2004lOptions:
+        tolerant: on
+       overwrite: off
+       expect100: on
+            utf8: off
+           quiet: on
+       searchall: on
+       keepalive: off
+       lockowner: owner
+       lockstore: locks
+          editor: vi
+     client-cert: cert
+ client-cert-uri: uri
+       namespace: urn:test
+           pager: cat
+           proxy: 127.0.0.1
+      proxy-port: 1234
+     systemproxy: off
+     searchorder: abc
+    searchdorder: xyz
+           debug: {http}
+       lockscope: exclusive
+       lockdepth: infinite
+     searchdepth: 1
+[?2004hdav:!> unset tolerant
+[?2004l[?2004hdav:!> describe tolerant
+[?2004lOption `tolerant': Tolerate non-WebDAV collections
+[?2004hdav:!> describe unknown
+[?2004lOption `unknown' not known.
+[?2004hdav:!> echo hello world
+[?2004lhello world 
+[?2004hdav:!> quit
+[?2004l

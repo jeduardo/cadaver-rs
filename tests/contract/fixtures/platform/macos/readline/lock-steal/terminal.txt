@@ -1,0 +1,27 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> showlocks
+No owned locks.
+dav:/> discover collection/readme.txt
+Discovering locks on `collection/readme.txt':
+Lock token <opaquelocktoken:seed>:
+  Depth 0 on `http://127.0.0.1:18080/collection/readme.txt'
+  Scope: shared  Type: write  Timeout: 300 seconds
+  Owner: mailto:seed@example.test
+dav:/> showlocks
+No owned locks.
+dav:/> steal collection/readme.txt
+Stealing locks on `collection/readme.txt':
+http://127.0.0.1:18080/collection/readme.txt: <opaquelocktoken:seed>
+dav:/> showlocks
+Lock token <opaquelocktoken:seed>:
+  Depth 0 on `http://127.0.0.1:18080/collection/readme.txt'
+  Scope: shared  Type: write  Timeout: 300 seconds
+  Owner: mailto:seed@example.test
+dav:/> unlock collection/readme.txt
+Unlocking `collection/readme.txt': succeeded.
+dav:/> discover collection/readme.txt
+Discovering locks on `collection/readme.txt': no locks found.
+dav:/> showlocks
+No owned locks.
+dav:/> quit
+Connection to `127.0.0.1' closed.

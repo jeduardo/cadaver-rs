@@ -1,0 +1,81 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> unset searchall
+dav:/collection/> set searchdepth 0
+dav:/collection/> search getcontentlength = 0
+Using query: getcontentlength = 0 , Found 1 results (1-1)
+
+[1] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+dav:/collection/> set searchdepth 1
+dav:/collection/> search getcontentlength < 100
+Using query: getcontentlength < 100 , Found 4 results (1-4)
+
+[1] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[2] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+[4] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+dav:/collection/> set searchdepth infinity
+dav:/collection/> search author = Alice
+Using query: author = Alice , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+dav:/collection/> set searchall
+dav:/collection/> search getcontentlength < 100
+Using query: getcontentlength < 100 , Found 5 results (1-5)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[3] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[4] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+[5] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+dav:/collection/> search author = Alice
+Using query: author = Alice , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+dav:/collection/> set searchorder "getcontentlength author"
+dav:/collection/> search getcontentlength < 100
+Using query: getcontentlength < 100 , Found 5 results (1-5)
+
+[1] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+[2] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[3] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[4] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[5] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+dav:/collection/> unset searchorder
+dav:/collection/> set searchdorder "getcontentlength author"
+dav:/collection/> search getcontentlength < 100
+Using query: getcontentlength < 100 , Found 5 results (1-5)
+
+[1] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[2] /collection/                                       0  Jan  1  2019 <httpd/unix>
+[3] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[4] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[5] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+dav:/collection/> unset searchdorder
+dav:/collection/> set searchorder "   "
+dav:/collection/> search getcontentlength < 100
+Using query: getcontentlength < 100 , Found 5 results (1-5)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[3] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[4] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+[5] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+dav:/collection/> unset searchorder
+dav:/collection/> search getcontentlength ~ 15
+Using query: getcontentlength ~ 15 ,  failed:
+Syntax error: Invalid operator in the search condition.
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

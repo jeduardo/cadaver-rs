@@ -1,2 +1,2 @@
 cadaver 0.28
-neon 0.36.0: Bundled build, IPv6, libxml 2.9.14, OpenSSL 3.0.22 25 Aug 2026 (thread-safe).
+neon 0.36.0: Bundled build, IPv6, Expat 2.7.4, OpenSSL 3.5.9 29 Sep 2026 (thread-safe).

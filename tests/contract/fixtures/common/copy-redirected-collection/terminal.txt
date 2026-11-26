@@ -1,0 +1,8 @@
+open http://127.0.0.1:18080/
+copy collection/readme.txt collection/copy-target
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> copy collection/readme.txt collection/copy-target
+[?2004lCopying `/collection/readme.txt' to `/collection/copy-target/readme.txt': succeeded.
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

@@ -1,0 +1,7 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> get readme.txt
+Enter local filename for `readme.txt': 
+cancelled.
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

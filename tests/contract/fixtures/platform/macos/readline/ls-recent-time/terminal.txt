@@ -1,0 +1,6 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> ls collection
+Listing collection `/collection/': succeeded.
+        readme.txt                            15  <recent-time>
+dav:/> quit
+Connection to `127.0.0.1' closed.

@@ -1,6 +1,10 @@
 import http.client
 from dataclasses import replace
+from http.server import ThreadingHTTPServer
+from pathlib import Path
 import socket
+import ssl
+import threading
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -122,6 +126,50 @@ class WebDAVServerTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_server_uses_a_short_shutdown_poll_interval(self):
+        from unittest.mock import patch
+
+        intervals = []
+        original = ThreadingHTTPServer.serve_forever
+
+        def serve_forever(server, poll_interval=0.5):
+            intervals.append(poll_interval)
+            return original(server, poll_interval=poll_interval)
+
+        with patch.object(ThreadingHTTPServer, "serve_forever", serve_forever):
+            server = WebDAVServer()
+            server.start()
+            server.close()
+
+        self.assertEqual(intervals, [0.01])
+
+    def test_close_does_not_wait_for_an_idle_keepalive_connection(self):
+        server = WebDAVServer()
+        server.start()
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", server.port, timeout=3
+        )
+        close_thread = None
+        try:
+            connection.request("OPTIONS", "/")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            response.read()
+
+            close_thread = threading.Thread(target=server.close)
+            close_thread.start()
+            close_thread.join(timeout=2)
+            close_is_blocked = close_thread.is_alive()
+        finally:
+            connection.close()
+            if close_thread is not None:
+                close_thread.join(timeout=3)
+
+        self.assertFalse(
+            close_is_blocked,
+            "server.close waited for the idle keep-alive connection",
+        )
+
     def test_propfind_consumes_body_before_keepalive_request(self):
         connection = http.client.HTTPConnection(
             "127.0.0.1", self.server.port, timeout=3
@@ -238,6 +286,101 @@ class WebDAVServerTests(unittest.TestCase):
         state = self.server.snapshot()
         self.assertNotIn("/copied.txt", state)
         self.assertEqual(state["/moved.txt"].content, b"Hello, WebDAV!\n")
+
+    def test_tls_server_serves_webdav_requests(self):
+        tls_server = WebDAVServer()
+        certificate_dir = Path(__file__).with_name("fixtures") / "tls"
+        try:
+            tls_server.start(
+                tls_certfile=(
+                    certificate_dir / "server-wrong-identity.pem"
+                ),
+                tls_keyfile=(
+                    certificate_dir / "server-wrong-identity.key"
+                ),
+            )
+            connection = http.client.HTTPSConnection(
+                "127.0.0.1", tls_server.port, timeout=3,
+                context=ssl._create_unverified_context(),
+            )
+            try:
+                connection.request("GET", "/collection/readme.txt")
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertEqual(
+                    response.read(), b"Hello, WebDAV!" + bytes([10])
+                )
+            finally:
+                connection.close()
+        finally:
+            tls_server.close()
+
+    def test_search_can_return_a_configured_response(self):
+        expected = b"<D:multistatus xmlns:D='DAV:'/>"
+        self.server._search_response_body = expected
+        request_body = (
+            b"<D:searchrequest xmlns:D='DAV:'><D:basicsearch>"
+            b"<D:from><D:scope><D:href>/</D:href><D:depth>1"
+            b"</D:depth></D:scope></D:from>"
+            b"</D:basicsearch></D:searchrequest>"
+        )
+
+        status, body, _ = self.request(
+            "SEARCH", "/", request_body,
+            {"Content-Type": "application/xml"},
+        )
+
+        self.assertEqual(status, 207)
+        self.assertEqual(body, expected)
+
+    def test_version_control_stores_the_first_version(self):
+        status, _, _ = self.request(
+            "VERSION-CONTROL", "/collection/readme.txt"
+        )
+
+        resource = self.server.snapshot()["/collection/readme.txt"]
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            resource.versions, (b"Hello, WebDAV!" + bytes([10]),)
+        )
+        self.assertIn("{DAV:}checked-in", resource.properties)
+
+    def test_lock_request_stores_lock_token_and_owner(self):
+        body = (
+            b"<D:lockinfo xmlns:D='DAV:'><D:lockscope><D:exclusive/>"
+            b"</D:lockscope><D:locktype><D:write/></D:locktype>"
+            b"<D:owner>contract test</D:owner></D:lockinfo>"
+        )
+        status, _, headers = self.request(
+            "LOCK", "/collection/readme.txt", body,
+            {"Content-Type": "application/xml"},
+        )
+
+        resource = self.server.snapshot()["/collection/readme.txt"]
+        self.assertEqual(status, 200)
+        self.assertIsNotNone(resource.lock_token)
+        self.assertEqual(resource.lock_owner, "contract test")
+        self.assertEqual(headers["Lock-Token"], "<" + resource.lock_token + ">")
+
+    def test_propfind_can_return_a_resource_failure_status(self):
+        with self.server._lock:
+            self.server._propfind_resource_statuses[
+                "/collection/readme.txt"
+            ] = 403
+
+        status, body, _ = self.request(
+            "PROPFIND", "/collection/", headers={"Depth": "1"}
+        )
+        root = ET.fromstring(body)
+        target = next(
+            response for response in root.findall(".//{DAV:}response")
+            if response.findtext("{DAV:}href")
+            == "/collection/readme.txt"
+        )
+        status_text = target.findtext("{DAV:}status")
+
+        self.assertEqual(status, 207)
+        self.assertEqual(status_text, "HTTP/1.1 403 Forbidden")
 
     def test_failures_do_not_change_state_and_auth_is_supported(self):
         before = self.server.snapshot()

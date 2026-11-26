@@ -1,0 +1,18 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> chexec + readme.txt
+Setting isexecutable `readme.txt': failed:
+The server does not support the 'isexecutable' property.
+dav:/collection/> lock readme.txt
+Locking `readme.txt': failed:
+405 Method Not Allowed
+dav:/collection/> discover readme.txt
+Discovering locks on `readme.txt': failed:
+405 Method Not Allowed
+dav:/collection/> steal readme.txt
+Stealing locks on `readme.txt': failed:
+405 Method Not Allowed
+dav:/collection/> showlocks
+No owned locks.
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

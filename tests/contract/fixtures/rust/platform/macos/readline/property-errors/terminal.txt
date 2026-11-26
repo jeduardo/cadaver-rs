@@ -1,0 +1,24 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset namespace urn:example[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpropget readme.txt missing[?2004l
+Fetching properties for `readme.txt':
+Could not fetch property: 404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpropset absent.txt color blue[?2004l
+Setting property on `absent.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpropdel absent.txt color[?2004l
+Deleting property on `absent.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpropnames absent.txt[?2004l
+Fetching property names for absent.txt: failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lchexec + absent.txt[?2004l
+Setting isexecutable `absent.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lchexec x readme.txt[?2004l
+Use:
+   chexec + readme.txt   to make the resource executable
+or chexec - readme.txt   to make the resource unexecutable
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

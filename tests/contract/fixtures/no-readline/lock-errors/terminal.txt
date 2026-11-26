@@ -1,0 +1,39 @@
+open http://127.0.0.1:18080/
+set lockowner mailto:owner@example.test
+set lockscope exclusive
+set lockdepth 0
+lock collection/readme.txt
+lock collection/readme.txt
+showlocks
+unlock collection/readme.txt
+showlocks
+lock absent.txt
+discover absent.txt
+steal absent.txt
+set lockscope invalid
+set lockscope
+set lockdepth 4
+set lockdepth
+quit
+dav:!> dav:/> dav:/> dav:/> dav:/> Locking `collection/readme.txt': succeeded.
+dav:/> Locking `collection/readme.txt': failed:
+423 Locked
+dav:/> Lock token <opaquelocktoken:1>:
+  Depth 0 on `http://127.0.0.1:18080/collection/readme.txt'
+  Scope: exclusive  Type: write  Timeout: infinite
+  Owner: mailto:owner@example.test
+dav:/> Unlocking `collection/readme.txt': succeeded.
+dav:/> No owned locks.
+dav:/> Locking `absent.txt': failed:
+404 Not Found
+dav:/> Discovering locks on `absent.txt': failed:
+404 Not Found
+dav:/> Stealing locks on `absent.txt': failed:
+404 Not Found
+dav:/> Invalid value for lockscope. Try `set lockscope' for more info.
+dav:/> lockscope must be given a value:
+The lockscope value must be one of two valid keywords: exclusive or shared.
+dav:/> Invalid value for lockdepth. Try `set lockdepth' for more info.
+dav:/> lockdepth must be given a value:
+The lockdepth value must be 0 or infinity.
+dav:/> Connection to `127.0.0.1' closed.

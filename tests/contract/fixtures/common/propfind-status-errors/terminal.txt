@@ -1,0 +1,14 @@
+open http://127.0.0.1:18080/
+ls collection/
+discover collection/readme.txt
+steal collection/readme.txt
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> ls collection/
+[?2004lListing collection `/collection/': collection is empty.
+[?2004hdav:/> discover collection/readme.txt
+[?2004lDiscovering locks on `collection/readme.txt': no locks found.
+[?2004hdav:/> steal collection/readme.txt
+[?2004lStealing locks on `collection/readme.txt': no locks found.
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

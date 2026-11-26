@@ -1,0 +1,39 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lversion absent.txt[?2004l
+Versioning `/collection/absent.txt/': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcheckout absent.txt[?2004l
+Checking out `/collection/absent.txt/': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcheckin absent.txt[?2004l
+Checking in `/collection/absent.txt/': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026luncheckout absent.txt[?2004l
+Cancelling check out of `/collection/absent.txt/': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lhistory absent.txt[?2004l
+Version history of `/collection/absent.txt/': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026llabel absent.txt set release-1[?2004l
+Labelling `/collection/absent.txt/': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lhistory readme.txt[?2004l
+Version history of `/collection/readme.txt/': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcheckout readme.txt[?2004l
+Checking out `/collection/readme.txt/': failed:
+409 Conflict
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcheckin readme.txt[?2004l
+Checking in `/collection/readme.txt/': failed:
+409 Conflict
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026luncheckout readme.txt[?2004l
+Cancelling check out of `/collection/readme.txt/': failed:
+409 Conflict
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026llabel readme.txt set release-1[?2004l
+Labelling `/collection/readme.txt/': failed:
+409 Conflict
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026llabel readme.txt invalid release-1[?2004l
+Invalid action `invalid' given.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

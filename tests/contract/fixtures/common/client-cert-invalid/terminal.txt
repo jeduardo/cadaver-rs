@@ -1,0 +1,10 @@
+set client-cert /not/a/client/certificate.pem
+open https://127.0.0.1:18080/
+quit
+[?2004hdav:!> set client-cert /not/a/client/certificate.pem
+[?2004l[?2004hdav:!> open https://127.0.0.1:18080/
+[?2004lCould not load client certificate from `/not/a/client/certificate.pem'.
+Could not open collection:
+SSL handshake failed: SSL error: wrong version number
+[?2004hdav:!> quit
+[?2004l

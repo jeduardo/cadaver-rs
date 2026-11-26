@@ -1,0 +1,9 @@
+open http://127.0.0.1:18080/
+cd collection
+mget missing/*.txt
+quit
+dav:!> dav:/> dav:/collection/> [Matching... no matches.]
+Downloading `missing/*.txt' to `*.txt':
+Progress: [                              ]   0.0% of 9 bytesProgress: [=============================>] 100.0% of 9 bytes failed:
+404 Not Found
+dav:/collection/> Connection to `127.0.0.1' closed.

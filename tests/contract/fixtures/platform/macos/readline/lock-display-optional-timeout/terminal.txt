@@ -1,0 +1,9 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> discover collection/readme.txt
+Discovering locks on `collection/readme.txt':
+Lock token <opaquelocktoken:contract>:
+  Depth infinity on `http://127.0.0.1:18080/collection/readme.txt'
+  Scope: shared  Type: write  Timeout: invalid
+  Owner: owner@example.test
+dav:/> quit
+Connection to `127.0.0.1' closed.

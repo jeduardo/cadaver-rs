@@ -1,0 +1,19 @@
+dav:!> open http://127.0.0.1:18080/
+Authentication required for WebDAV on server `127.0.0.1':
+Username: test
+Password: dav:/> logout
+dav:/> mget collection/*.txt
+[Matching... Authentication required for WebDAV on server `127.0.0.1':
+Username: wrong
+Password: Retrying: Authentication required for WebDAV on server `127.0.0.1':
+Username: wrong
+Password: Retrying: Error on collection: Permission denied
+ no matches.]
+Downloading `collection/*.txt' to `*.txt': [.] Authentication required for WebDAV on server `127.0.0.1':
+Username: wrong
+Password: Retrying [.
+Authentication required for WebDAV on server `127.0.0.1':
+Username: wrong
+Password: Retrying: authentication failed.
+dav:/> quit
+Connection to `127.0.0.1' closed.

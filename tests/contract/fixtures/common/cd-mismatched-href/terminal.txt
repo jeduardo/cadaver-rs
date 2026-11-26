@@ -1,0 +1,9 @@
+open http://127.0.0.1:18080/
+cd collection
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004lCould not access /collection/ (not WebDAV-enabled?):
+Unknown resource found at '/collection/alias/' without WebDAV support
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

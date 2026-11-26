@@ -1,0 +1,5 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> copy collection/readme.txt collection/copy-target
+Copying `/collection/readme.txt' to `/collection/copy-target/readme.txt': succeeded.
+dav:/> quit
+Connection to `127.0.0.1' closed.

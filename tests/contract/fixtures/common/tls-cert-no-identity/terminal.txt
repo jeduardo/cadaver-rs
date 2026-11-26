@@ -1,0 +1,12 @@
+[?2004hdav:!> open https://127.0.0.1:18080/
+[?2004lConnecting to server... connected.
+WARNING: Untrusted server certificate presented:
+
+Server certificate SHA-256 digest: c4:56:cf:4c:b0:31:06:1a:e9:59:44:e4:6d:8b:60:8c:38:a5:47:4a:50:1f:8b:a8:2c:f0:e3:8b:8c:0f:5a:44
+Issued to: 
+Issued by: 
+Certificate is valid from Fri, 13 Nov 2026 13:53:22 GMT to Mon, 10 Nov 2036 13:53:22 GMT
+Do you wish to accept the certificate? (y/n) y
+TLS handshake completed: protocol version TLSv1.3, cipher TLS_AES_256_GCM_SHA384
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

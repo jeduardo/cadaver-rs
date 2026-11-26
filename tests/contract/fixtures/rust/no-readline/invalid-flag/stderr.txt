@@ -1,0 +1,1 @@
+cadaver-rs: unrecognized option '--bogus'

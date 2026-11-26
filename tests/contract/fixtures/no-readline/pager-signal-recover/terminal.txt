@@ -1,0 +1,7 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> less collection/readme.txt
+Displaying `collection/readme.txt':
+PAGER_CHILD_READY
+Hello, WebDAV!
+dav:/> quit
+Connection to `127.0.0.1' closed.

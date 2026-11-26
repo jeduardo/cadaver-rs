@@ -1,0 +1,6 @@
+open http://127.0.0.1:18080/
+propget collection/readme.txt missing
+quit
+dav:!> dav:/> Fetching properties for `collection/readme.txt':
+Server did not return result for missing
+dav:/> Connection to `127.0.0.1' closed.

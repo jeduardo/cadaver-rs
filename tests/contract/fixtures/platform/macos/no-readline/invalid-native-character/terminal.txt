@@ -1,0 +1,7 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> unset utf8
+dav:/> propget collection/readme.txt invalid-ÿ
+Fetching properties for `collection/readme.txt': failed:
+400 Bad Request
+dav:/> quit
+Connection to `127.0.0.1' closed.

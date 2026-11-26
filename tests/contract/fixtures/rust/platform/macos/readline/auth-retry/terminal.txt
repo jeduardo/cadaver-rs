@@ -1,0 +1,10 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+Authentication required for WebDAV on server `127.0.0.1':
+Username: test
+Password: [?2004h[?2026h[Kdav:/> [7C[?2026llogout[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lget collection/readme.txt[?2004l
+Downloading `collection/readme.txt' to `readme.txt': [.] Authentication required for WebDAV on server `127.0.0.1':
+Username: test
+Password: Retrying [.. succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

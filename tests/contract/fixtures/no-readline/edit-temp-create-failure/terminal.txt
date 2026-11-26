@@ -1,0 +1,6 @@
+open http://127.0.0.1:18080/
+edit collection/readme.txt
+quit
+dav:!> dav:/> Could not create temporary file /tmp/cadaver-edit-XXXXXX.txt:
+Too many open files
+dav:/> Connection to `127.0.0.1' closed.

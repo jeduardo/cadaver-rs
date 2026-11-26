@@ -1,0 +1,5 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lunlock collection/readme.txt[?2004l
+Unlocking `collection/readme.txt':[?2004hEnter locktoken: 
+[?2004l[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

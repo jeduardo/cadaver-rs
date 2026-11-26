@@ -1,0 +1,7 @@
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> less collection/readme.txt
+[?2004lDisplaying `collection/readme.txt':
+PAGER_CHILD_READY
+Hello, WebDAV!
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

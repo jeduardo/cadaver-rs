@@ -40,26 +40,37 @@ identity strings or compatibility names.
 
 ## Build and checks
 
-Build and test both readline configurations with Cargo:
+Build the Rust client and run tests with and without readline:
 
 ```sh
+make
+make build-release
 cargo build --locked
-cargo test --locked
-cargo test --locked --no-default-features
+make test
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 ```
 
-The contract matrix needs the C submodule and a working C build toolchain.
-It builds from a temporary copy and applies its patch there:
+`make test` runs unit and integration tests for both feature profiles. The
+Python helper suite includes a C profile build test and remains separate.
+`make test-contract` builds and tests both Rust profiles without the C
+submodule. Set `COVERAGE=1` on either Rust target to collect source coverage.
+`make test-full` runs both Rust targets with coverage and merges data separately
+for each profile. Coverage needs `cargo-llvm-cov` and the matching Rust
+`llvm-tools` component. Outputs default to
+`/tmp/cadaver-rs-contract/coverage`. `COVERAGE_DIR` changes that path.
+
+To run the C profiles or all four contract profiles, initialize the C
+submodule and use these Make targets:
 
 ```sh
 git submodule update --init --recursive
-python3 -m unittest discover -s tests/contract -v
-python3 tests/contract/run_matrix.py \
-  --output-dir /tmp/cadaver-rs-contract
+make test-contract-c
+make test-contract-matrix
 ```
 
-The matrix builds C from a temporary copy and does not change the submodule.
-It reports output differences instead of hiding them in shared fixtures. A
-nonzero exit means one or more contract checks failed.
+The C profile builder uses a temporary source copy and does not change the
+submodule. The matrix runner only tests supplied binaries. It reports output
+differences instead of hiding them in shared fixtures. A nonzero exit means a
+build or contract check failed. Set `CONTRACT_OUTPUT_DIR` to change the default
+`/tmp/cadaver-rs-contract` output path.

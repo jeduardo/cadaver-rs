@@ -1,0 +1,5 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026llock collection/readme.txt[?2004l
+Locking `collection/readme.txt': redirect to http://127.0.0.1:18080/collection/renamed.txt
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

@@ -1,0 +1,12 @@
+open http://127.0.0.1:18080/
+cd collection
+get readme.txt
+
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> get readme.txt
+[?2004l[?2004hEnter local filename for `readme.txt': 
+[?2004lcancelled.
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

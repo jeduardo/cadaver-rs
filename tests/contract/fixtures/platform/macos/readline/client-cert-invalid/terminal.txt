@@ -1,0 +1,6 @@
+dav:!> set client-cert /not/a/client/certificate.pem
+dav:!> open https://127.0.0.1:18080/
+Could not load client certificate from `/not/a/client/certificate.pem'.
+Could not open collection:
+SSL handshake failed: SSL error: wrong version number
+dav:!> quit

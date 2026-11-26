@@ -1,0 +1,12 @@
+open http://127.0.0.1:18080/
+edit collection/readme.txt
+quit
+dav:!> dav:/> Locking `/collection/readme.txt': succeeded.
+Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
+ succeeded.
+edit: Running editor: `vi /tmp/cadaver-edit-XXXXXX.txt'...
+edit: Changes were made.
+Uploading changes to `/collection/readme.txt'
+ succeeded.
+Unlocking `/collection/readme.txt': succeeded.
+dav:/> Connection to `127.0.0.1' closed.

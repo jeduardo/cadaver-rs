@@ -1,0 +1,7 @@
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> ls readme.txt 
+[?2004lListing collection `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

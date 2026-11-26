@@ -1,0 +1,39 @@
+open http://127.0.0.1:18080/
+cd collection
+version absent.txt
+checkout absent.txt
+checkin absent.txt
+uncheckout absent.txt
+history absent.txt
+label absent.txt set release-1
+history readme.txt
+checkout readme.txt
+checkin readme.txt
+uncheckout readme.txt
+label readme.txt set release-1
+label readme.txt invalid release-1
+quit
+dav:!> dav:/> dav:/collection/> Versioning `/collection/absent.txt/': failed:
+404 Not Found
+dav:/collection/> Checking out `/collection/absent.txt/': failed:
+404 Not Found
+dav:/collection/> Checking in `/collection/absent.txt/': failed:
+404 Not Found
+dav:/collection/> Cancelling check out of `/collection/absent.txt/': failed:
+404 Not Found
+dav:/collection/> Version history of `/collection/absent.txt/': failed:
+404 Not Found
+dav:/collection/> Labelling `/collection/absent.txt/': failed:
+404 Not Found
+dav:/collection/> Version history of `/collection/readme.txt/': failed:
+404 Not Found
+dav:/collection/> Checking out `/collection/readme.txt/': failed:
+409 Conflict
+dav:/collection/> Checking in `/collection/readme.txt/': failed:
+409 Conflict
+dav:/collection/> Cancelling check out of `/collection/readme.txt/': failed:
+409 Conflict
+dav:/collection/> Labelling `/collection/readme.txt/': failed:
+409 Conflict
+dav:/collection/> Invalid action `invalid' given.
+dav:/collection/> Connection to `127.0.0.1' closed.

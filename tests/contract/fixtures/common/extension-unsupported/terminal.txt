@@ -1,0 +1,26 @@
+open http://127.0.0.1:18080/
+cd collection
+chexec + readme.txt
+lock readme.txt
+discover readme.txt
+steal readme.txt
+showlocks
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> chexec + readme.txt
+[?2004lSetting isexecutable `readme.txt': failed:
+The server does not support the 'isexecutable' property.
+[?2004hdav:/collection/> lock readme.txt
+[?2004lLocking `readme.txt': failed:
+405 Method Not Allowed
+[?2004hdav:/collection/> discover readme.txt
+[?2004lDiscovering locks on `readme.txt': failed:
+405 Method Not Allowed
+[?2004hdav:/collection/> steal readme.txt
+[?2004lStealing locks on `readme.txt': failed:
+405 Method Not Allowed
+[?2004hdav:/collection/> showlocks
+[?2004lNo owned locks.
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

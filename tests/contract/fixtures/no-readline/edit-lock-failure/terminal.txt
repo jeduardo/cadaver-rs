@@ -1,0 +1,6 @@
+open http://127.0.0.1:18080/
+edit collection/readme.txt
+quit
+dav:!> dav:/> Locking `/collection/readme.txt': failed:
+423 Locked
+dav:/> Connection to `127.0.0.1' closed.

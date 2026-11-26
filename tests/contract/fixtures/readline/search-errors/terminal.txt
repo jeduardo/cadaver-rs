@@ -1,0 +1,14 @@
+open http://127.0.0.1:18080/
+cd collection
+rmcol .
+search getcontentlength < 100
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> rmcol .
+[?2004lDeleting collection `/collection/': succeeded.
+[?2004hdav:/collection/> search getcontentlength < 100
+[?2004lUsing query: getcontentlength < 100 ,  failed:
+404 Not Found
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

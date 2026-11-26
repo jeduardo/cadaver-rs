@@ -1,0 +1,10 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> propget collection/readme.txt
+Fetching properties for `collection/readme.txt':
+• DAV:resourcetype = 
+• DAV:getcontentlength = 15
+• DAV:getlastmodified = Tue, 01 Jan 2019 00:00:00 GMT
+• DAV:lockdiscovery = 
+-- failed for urn:examplebroken: Forbidden
+dav:/> quit
+Connection to `127.0.0.1' closed.

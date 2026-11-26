@@ -1,0 +1,12 @@
+dav:!> open http://127.0.0.1:18080/
+Authentication required for WebDAV on server `127.0.0.1':
+Username: test
+Password: 
+dav:/> logout
+put empty-upload.txt
+dav:/> Uploading empty-upload.txt to `/empty-upload.txt': Authentication required for WebDAV on server `127.0.0.1':
+Username: test
+Password: 
+Retrying: succeeded.
+dav:/> quit
+Connection to `127.0.0.1' closed.

@@ -1,0 +1,6 @@
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> unlock collection/readme.txt
+[?2004lUnlocking `collection/readme.txt':[?2004hEnter locktoken: opaquelocktoken:seed
+[?2004l succeeded.
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

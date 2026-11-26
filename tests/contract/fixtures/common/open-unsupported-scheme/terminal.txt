@@ -1,0 +1,6 @@
+open ftp://127.0.0.1/
+quit
+[?2004hdav:!> open ftp://127.0.0.1/
+[?2004lURL scheme 'ftp' not supported.
+[?2004hdav:!> quit
+[?2004l

@@ -1,0 +1,7 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> search author = Alice
+Using query: author = Alice ,  failed:
+XML : <prop> is in the wrong place
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

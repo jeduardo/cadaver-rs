@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Build and run the contract matrix for both client implementations."""
+"""Run contract tests against supplied client binaries."""
 import argparse
 from dataclasses import dataclass
+import os
 from pathlib import Path
 from queue import Empty, Queue
 import re
-import shutil
 import subprocess
 import sys
 from threading import Thread
 import time
 
-import build_profiles
 from process_utils import terminate_process_group
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,53 +27,6 @@ class TargetResult:
     failed: int
     timed_out: int
     exit_code: int
-
-
-def build_c_profiles(output_dir):
-    source_dir = build_profiles.prepare_source(output_dir)
-    readline = build_profiles.build_profile(
-        source_dir, output_dir, "readline", []
-    )
-    readline_config = (readline / "config.h").read_text()
-    if "#define HAVE_LIBREADLINE 1" not in readline_config:
-        raise RuntimeError("C readline profile did not detect readline")
-
-    no_readline = build_profiles.build_profile(
-        source_dir, output_dir, "no-readline", ["--disable-readline"]
-    )
-    no_readline_config = (no_readline / "config.h").read_text()
-    if "#define HAVE_LIBREADLINE 1" in no_readline_config:
-        raise RuntimeError("C no-readline profile enabled readline")
-
-    return {
-        "readline": readline / "cadaver",
-        "no-readline": no_readline / "cadaver",
-    }
-
-
-def build_rust_profiles(output_dir):
-    cargo = shutil.which("cargo")
-    if cargo is None:
-        raise RuntimeError("cargo was not found in PATH")
-
-    binaries = {}
-    for profile in PROFILES:
-        target_dir = output_dir / profile
-        command = [
-            cargo, "build", "--locked", "--manifest-path",
-            str(ROOT / "Cargo.toml"), "--target-dir", str(target_dir),
-        ]
-        if profile == "no-readline":
-            command.append("--no-default-features")
-        build_profiles.run(
-            command, cwd=ROOT,
-            timeout_seconds=build_profiles.BUILD_TIMEOUT_SECONDS,
-        )
-        binary = target_dir / "debug" / "cadaver-rs"
-        if not binary.is_file():
-            raise RuntimeError("Rust build did not create %s" % binary)
-        binaries[profile] = binary
-    return binaries
 
 
 def run_target(implementation, profile, binary, output_dir,
@@ -158,33 +110,57 @@ def run_target(implementation, profile, binary, output_dir,
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument(
+        "--implementation", choices=("c", "rust", "both"), default="both"
+    )
+    parser.add_argument("--c-readline-binary", type=Path)
+    parser.add_argument("--c-no-readline-binary", type=Path)
+    parser.add_argument("--rust-readline-binary", type=Path)
+    parser.add_argument("--rust-no-readline-binary", type=Path)
     args = parser.parse_args(argv)
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    c_binaries = build_c_profiles(output_dir / "c")
-    rust_binaries = build_rust_profiles(output_dir / "rust")
     binaries = {
-        ("c", profile): c_binaries[profile] for profile in PROFILES
+        "c": {
+            "readline": args.c_readline_binary,
+            "no-readline": args.c_no_readline_binary,
+        },
+        "rust": {
+            "readline": args.rust_readline_binary,
+            "no-readline": args.rust_no_readline_binary,
+        },
     }
-    binaries.update({
-        ("rust", profile): rust_binaries[profile] for profile in PROFILES
-    })
+    implementations = (
+        ("c", "rust") if args.implementation == "both"
+        else (args.implementation,)
+    )
+    for implementation in implementations:
+        for profile in PROFILES:
+            binary = binaries[implementation][profile]
+            if binary is None:
+                parser.error(
+                    "--%s-%s-binary is required for %s" % (
+                        implementation, profile, args.implementation,
+                    )
+                )
+            if not binary.is_file() or not os.access(binary, os.X_OK):
+                parser.error("invalid binary: %s" % binary)
 
     results = []
-    for implementation in ("c", "rust"):
+    for implementation in implementations:
         for profile in PROFILES:
             results.append(run_target(
                 implementation, profile,
-                binaries[(implementation, profile)], output_dir,
+                binaries[implementation][profile], output_dir,
             ))
 
     print("MATRIX SUMMARY")
     for result in results:
         print(
-            "%s/%s: pass=%d fail=%d timeout=%d" % (
+            "%s/%s: pass=%d fail=%d timeout=%d exit=%d" % (
                 result.implementation, result.profile, result.passed,
-                result.failed, result.timed_out,
+                result.failed, result.timed_out, result.exit_code,
             )
         )
     return 1 if any(result.exit_code != 0 for result in results) else 0

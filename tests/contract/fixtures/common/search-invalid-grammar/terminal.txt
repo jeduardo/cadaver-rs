@@ -1,0 +1,23 @@
+open http://127.0.0.1:18080/
+cd collection
+search getcontentlength =
+search author like
+search getcontentlength < 100 and
+search (author = Alice
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> search getcontentlength =
+[?2004lUsing query: getcontentlength = ,  failed:
+Syntax error: An integer, quoted string or word string is expected in the search condition.
+[?2004hdav:/collection/> search author like
+[?2004lUsing query: author like ,  failed:
+Syntax error: A quoted string or a word string is expected in the search condition.
+[?2004hdav:/collection/> search getcontentlength < 100 and
+[?2004lUsing query: getcontentlength < 100 and ,  failed:
+A column name is expected in the search condition.
+[?2004hdav:/collection/> search (author = Alice
+[?2004lUsing query: (author = Alice ,  failed:
+Syntax error: A ')' is expected in the search condition.
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

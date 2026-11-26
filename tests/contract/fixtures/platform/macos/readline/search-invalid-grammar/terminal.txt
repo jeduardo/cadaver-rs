@@ -1,0 +1,44 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> search getcontentlength =
+Using query: getcontentlength = ,  failed:
+Syntax error: An integer, quoted string or word string is expected in the search condition.
+dav:/collection/> search author like
+Using query: author like ,  failed:
+Syntax error: A quoted string or a word string is expected in the search condition.
+dav:/collection/> search getcontentlength < 100 and
+Using query: getcontentlength < 100 and ,  failed:
+A column name is expected in the search condition.
+dav:/collection/> search (author = Alice
+Using query: (author = Alice ,  failed:
+Syntax error: A ')' is expected in the search condition.
+dav:/collection/> search not
+Using query: not ,  failed:
+A column name is expected in the search condition.
+dav:/collection/> search (
+Using query: ( ,  failed:
+A column name is expected in the search condition.
+dav:/collection/> search (author = Alice) or
+Using query: (author = Alice) or ,  failed:
+A column name is expected in the search condition.
+dav:/collection/> search contains
+Using query: contains ,  failed:
+Syntax error: A quoted string or a word string is expected in the search condition.
+dav:/collection/> search author = "Alice \\"
+Using query: author = 'Alice \' ,  failed:
+An ending ' is expected in the search condition.
+dav:/collection/> search author like "Alice \\"
+Using query: author like 'Alice \' ,  failed:
+An ending ' is expected in the search condition.
+dav:/collection/> search contains "Alice \\"
+Using query: contains 'Alice \' ,  failed:
+An ending ' is expected in the search condition.
+dav:/collection/> search getcontentlength ? 1
+[Matching... no matches.]
+Using query: getcontentlength ? 1 ,  failed:
+Syntax error: Invalid operator in the search condition.
+dav:/collection/> search author = Alice unexpected
+Using query: author = Alice unexpected ,  failed:
+Syntax error in the search condition.
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

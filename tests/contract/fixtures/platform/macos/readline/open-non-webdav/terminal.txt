@@ -1,0 +1,6 @@
+dav:!> open http://127.0.0.1:18080/
+Warning: Location does not advertise WebDAV class 1 support.
+Ignored error: / not WebDAV-enabled:
+405 Method Not Allowed
+dav:/? quit
+Connection to `127.0.0.1' closed.

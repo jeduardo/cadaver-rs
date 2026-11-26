@@ -1,0 +1,8 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> edit collection/readme.txt
+Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
+ succeeded.
+edit: Running editor: `/usr/bin/true /tmp/cadaver-edit-XXXXXX.txt'...
+edit: No changes were made.
+dav:/> quit
+Connection to `127.0.0.1' closed.
