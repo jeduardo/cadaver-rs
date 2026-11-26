@@ -9,8 +9,6 @@ behavior the Rust client must match. The original C source helps clarify
 behavior the tests do not fully describe, including edge cases and message
 wording.
 
-[Project repository](https://github.com/jeduardo/cadaver-rs)
-
 ## Clone and build
 
 Clone with the C submodule initialized:
