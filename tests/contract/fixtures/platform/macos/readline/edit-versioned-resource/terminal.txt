@@ -1,0 +1,16 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> version collection/readme.txt
+Versioning `/collection/readme.txt/': succeeded.
+dav:/> edit collection/readme.txt
+Locking `/collection/readme.txt': succeeded.
+Checking out `/collection/readme.txt/': succeeded.
+Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
+ succeeded.
+edit: Running editor: `/work/tests/contract/helpers/fake-editor.py /tmp/cadaver-edit-XXXXXX.txt'...
+edit: Changes were made.
+Uploading changes to `/collection/readme.txt'
+ succeeded.
+Checking in `/collection/readme.txt/': succeeded.
+Unlocking `/collection/readme.txt': succeeded.
+dav:/> quit
+Connection to `127.0.0.1' closed.

@@ -1,0 +1,14 @@
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> edit collection/readme.txt
+[?2004lLocking `/collection/readme.txt': succeeded.
+Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
+ succeeded.
+edit: Running editor: `/work/tests/contract/helpers/fake-editor.py /tmp/cadaver-edit-XXXXXX.txt'...
+edit: Changes were made.
+Uploading changes to `/collection/readme.txt'
+ failed:
+Resource was modified since download, upload refused
+Try uploading again (y/n)? n
+Unlocking `/collection/readme.txt': succeeded.
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

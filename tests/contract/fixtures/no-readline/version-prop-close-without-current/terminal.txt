@@ -1,0 +1,7 @@
+open http://127.0.0.1:18080/
+cd collection
+history readme.txt
+quit
+dav:!> dav:/> dav:/collection/> Version history of `/collection/readme.txt/': failed:
+XML : </prop> is in the wrong place
+dav:/collection/> Connection to `127.0.0.1' closed.

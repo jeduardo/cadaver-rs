@@ -1,0 +1,10 @@
+open http://127.0.0.1:18080/
+ls collection/
+discover collection/readme.txt
+steal collection/readme.txt
+quit
+dav:!> dav:/> Listing collection `/collection/': succeeded.
+Error: readme.txt                     403 Forbidden
+dav:/> Discovering locks on `collection/readme.txt': no locks found.
+dav:/> Stealing locks on `collection/readme.txt': no locks found.
+dav:/> Connection to `127.0.0.1' closed.

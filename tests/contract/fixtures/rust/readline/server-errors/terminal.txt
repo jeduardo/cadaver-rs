@@ -1,0 +1,14 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lmkcol collection[?2004l
+Creating `collection': failed:
+405 Method Not Allowed
+[?2004h[?2026h[Kdav:/> [7C[?2026lput controlled-upload.txt missing-parent/blocked.txt[?2004l
+Uploading controlled-upload.txt to `/missing-parent/blocked.txt':
+ failed:
+409 Conflict
+[?2004h[?2026h[Kdav:/> [7C[?2026lget absent.txt[?2004l
+Downloading `absent.txt' to `absent.txt':
+ failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

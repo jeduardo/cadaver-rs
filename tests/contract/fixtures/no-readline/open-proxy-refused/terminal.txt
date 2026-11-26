@@ -1,0 +1,7 @@
+set proxy 127.0.0.1
+set proxy-port 18081
+open http://127.0.0.1:18080/
+quit
+dav:!> dav:!> dav:!> Could not connect to `127.0.0.1' on port 18081:
+Could not connect to proxy server: Connection refused
+dav:!> 

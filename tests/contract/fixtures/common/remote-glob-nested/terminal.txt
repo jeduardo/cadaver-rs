@@ -1,0 +1,12 @@
+open http://127.0.0.1:18080/
+cd collection
+mget nested/*.txt
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> mget nested/*.txt
+[?2004l[Matching... 1 match.]
+Downloading `nested/deep.txt' to `deep.txt':
+ succeeded.
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

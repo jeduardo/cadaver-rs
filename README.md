@@ -4,6 +4,11 @@
 its source separate from the original C project. The pinned C source in
 `upstream/cadaver` is used by the contract test matrix to compare both clients.
 
+The port is contract-led and source-informed. Contract tests define the
+behavior the Rust client must match. The original C source helps clarify
+behavior the tests do not fully describe, including edge cases and message
+wording.
+
 [Project repository](https://github.com/jeduardo/cadaver-rs)
 
 ## Clone and build
@@ -13,8 +18,12 @@ Clone with the C submodule initialized:
 ```sh
 git clone --recurse-submodules https://github.com/jeduardo/cadaver-rs.git
 cd cadaver-rs
-cargo build --release --locked
+make
 ```
+
+`make build` also builds the debug executable. Use `make build-release` for an
+optimized build. The equivalent Cargo commands are `cargo build --locked` and
+`cargo build --release --locked`.
 
 For an existing checkout, initialize the submodule with:
 
@@ -22,8 +31,8 @@ For an existing checkout, initialize the submodule with:
 git submodule update --init --recursive
 ```
 
-The Rust client can be built without the C submodule. The submodule is needed
-for the contract matrix.
+The Rust client can be built and contract-tested without the C submodule. It
+is required for the C contract target and the full matrix.
 
 ## Run
 
@@ -41,32 +50,63 @@ The default build enables readline support. Build without it by passing
 
 ## Tests
 
-Run the Rust tests with and without readline support:
+Run the Rust unit and integration tests with and without readline support:
 
 ```sh
-cargo test --locked
-cargo test --locked --no-default-features
+make test
 ```
 
-Run the contract test helpers:
+The equivalent Cargo commands are `cargo test --locked` and
+`cargo test --locked --no-default-features`.
+
+Run the Python contract helper suite. It includes a C profile build check:
 
 ```sh
 python3 -m unittest discover -s tests/contract -v
 ```
 
-The four-target contract matrix builds both clients with and without
-readline support, then runs every contract case:
+Run the contract cases against the Rust client:
 
 ```sh
-python3 tests/contract/run_matrix.py \
-  --output-dir /tmp/cadaver-rs-contract
+make test-contract
 ```
 
-The matrix needs the C submodule, Python 3, Rust 1.100 or later, a C
-compiler, Autotools, Make, `pkg-config`, and OpenSSL development files. It
-reports each case and pass, fail, and timeout totals for each implementation
-and readline profile. A nonzero exit can mean a build error or failed contract
-checks. The matrix leaves differences visible and does not update fixtures.
+This builds and tests both Rust readline profiles. It does not build C or
+require the C submodule. To run the cases against C, use
+`make test-contract-c`. For all four implementation and readline profiles,
+use `make test-contract-matrix`. All contract targets need Python 3. The Rust
+target also needs Rust and Cargo. The C targets need the initialized submodule,
+a C compiler, Autotools, Make, `pkg-config`, and OpenSSL development files.
+
+### Coverage
+
+Install `cargo-llvm-cov` and the matching Rust LLVM tools component:
+
+```sh
+cargo install cargo-llvm-cov
+rustup component add llvm-tools-preview
+```
+
+Collect coverage for either Rust test target or both:
+
+```sh
+make test COVERAGE=1
+make test-contract COVERAGE=1
+make test-full
+```
+
+`test-full` runs both Rust suites and merges their coverage separately for
+readline and no-readline. Text summaries, HTML reports, and merged profile
+files are under `/tmp/cadaver-rs-contract/coverage/merged` by default. Set
+`COVERAGE_DIR` to change the coverage output path. Contract differences remain
+visible, so `test-full` can return nonzero while still producing reports.
+
+The targets write binaries and per-profile logs under
+`/tmp/cadaver-rs-contract` by default. Set `CONTRACT_OUTPUT_DIR` to use another
+location. The test runner only runs supplied binaries. It reports case results
+and pass, fail, and timeout totals. A nonzero exit means a build or contract
+check failed. The full matrix leaves behavior differences visible and does not
+update fixtures.
 
 See [`docs/cli-identity-map.md`](docs/cli-identity-map.md) for Rust-specific
 identity choices and compatibility names.

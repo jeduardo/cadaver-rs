@@ -1,0 +1,19 @@
+open http://127.0.0.1:18080/
+echo collection/readme.txt/*
+echo collection/readme.txt*/
+echo collection/readme.txt*/*
+echo collection/*.txt/child
+echo collection/r*/
+quit
+dav:!> dav:/> [Matching... Error on collection/readme.txt: No such file or directory
+ no matches.]
+collection/readme.txt/* 
+dav:/> [Matching... no matches.]
+collection/readme.txt*/ 
+dav:/> [Matching... no matches.]
+collection/readme.txt*/* 
+dav:/> [Matching... no matches.]
+collection/*.txt/child 
+dav:/> [Matching... no matches.]
+collection/r*/ 
+dav:/> Connection to `127.0.0.1' closed.

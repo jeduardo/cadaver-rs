@@ -1,0 +1,46 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> set lockowner mailto:owner@example.test
+dav:/> set lockscope shared
+dav:/> set lockdepth 0
+dav:/> lock collection/
+Locking collection `collection/': succeeded.
+dav:/> showlocks
+Lock token <opaquelocktoken:1>:
+  Depth 0 on `http://127.0.0.1:18080/collection/'
+  Scope: shared  Type: write  Timeout: infinite
+  Owner: mailto:owner@example.test
+dav:/> discover collection/
+Discovering locks on `collection/':
+Lock token <opaquelocktoken:1>:
+  Depth 0 on `http://127.0.0.1:18080/collection/'
+  Scope: shared  Type: write  Timeout: infinite
+  Owner: mailto:owner@example.test
+dav:/> discover collection/readme.txt
+Discovering locks on `collection/readme.txt': no locks found.
+dav:/> unlock collection/
+Unlocking `collection/': succeeded.
+dav:/> showlocks
+No owned locks.
+dav:/> set lockdepth infinity
+dav:/> set lockscope exclusive
+dav:/> lock collection/
+Locking collection `collection/': succeeded.
+dav:/> discover collection/readme.txt
+Discovering locks on `collection/readme.txt':
+Lock token <opaquelocktoken:2>:
+  Depth infinity on `http://127.0.0.1:18080/collection/'
+  Scope: exclusive  Type: write  Timeout: infinite
+  Owner: mailto:owner@example.test
+dav:/> showlocks
+Lock token <opaquelocktoken:2>:
+  Depth infinity on `http://127.0.0.1:18080/collection/'
+  Scope: exclusive  Type: write  Timeout: infinite
+  Owner: mailto:owner@example.test
+dav:/> unlock collection/
+Unlocking `collection/': succeeded.
+dav:/> discover collection/
+Discovering locks on `collection/': no locks found.
+dav:/> showlocks
+No owned locks.
+dav:/> quit
+Connection to `127.0.0.1' closed.

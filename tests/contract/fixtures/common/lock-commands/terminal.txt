@@ -1,0 +1,65 @@
+open http://127.0.0.1:18080/
+set lockowner mailto:owner@example.test
+set lockscope shared
+set lockdepth 0
+lock collection/
+showlocks
+discover collection/
+discover collection/readme.txt
+unlock collection/
+showlocks
+set lockdepth infinity
+set lockscope exclusive
+lock collection/
+discover collection/readme.txt
+showlocks
+unlock collection/
+discover collection/
+showlocks
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> set lockowner mailto:owner@example.test
+[?2004l[?2004hdav:/> set lockscope shared
+[?2004l[?2004hdav:/> set lockdepth 0
+[?2004l[?2004hdav:/> lock collection/
+[?2004lLocking collection `collection/': succeeded.
+[?2004hdav:/> showlocks
+[?2004lLock token <opaquelocktoken:1>:
+  Depth 0 on `http://127.0.0.1:18080/collection/'
+  Scope: shared  Type: write  Timeout: infinite
+  Owner: mailto:owner@example.test
+[?2004hdav:/> discover collection/
+[?2004lDiscovering locks on `collection/':
+Lock token <opaquelocktoken:1>:
+  Depth 0 on `http://127.0.0.1:18080/collection/'
+  Scope: shared  Type: write  Timeout: infinite
+  Owner: mailto:owner@example.test
+[?2004hdav:/> discover collection/readme.txt
+[?2004lDiscovering locks on `collection/readme.txt': no locks found.
+[?2004hdav:/> unlock collection/
+[?2004lUnlocking `collection/': succeeded.
+[?2004hdav:/> showlocks
+[?2004lNo owned locks.
+[?2004hdav:/> set lockdepth infinity
+[?2004l[?2004hdav:/> set lockscope exclusive
+[?2004l[?2004hdav:/> lock collection/
+[?2004lLocking collection `collection/': succeeded.
+[?2004hdav:/> discover collection/readme.txt
+[?2004lDiscovering locks on `collection/readme.txt':
+Lock token <opaquelocktoken:2>:
+  Depth infinity on `http://127.0.0.1:18080/collection/'
+  Scope: exclusive  Type: write  Timeout: infinite
+  Owner: mailto:owner@example.test
+[?2004hdav:/> showlocks
+[?2004lLock token <opaquelocktoken:2>:
+  Depth infinity on `http://127.0.0.1:18080/collection/'
+  Scope: exclusive  Type: write  Timeout: infinite
+  Owner: mailto:owner@example.test
+[?2004hdav:/> unlock collection/
+[?2004lUnlocking `collection/': succeeded.
+[?2004hdav:/> discover collection/
+[?2004lDiscovering locks on `collection/': no locks found.
+[?2004hdav:/> showlocks
+[?2004lNo owned locks.
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

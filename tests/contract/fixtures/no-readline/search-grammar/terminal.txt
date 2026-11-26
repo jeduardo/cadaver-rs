@@ -1,0 +1,83 @@
+open http://127.0.0.1:18080/
+cd collection
+unset searchall
+set searchdepth infinity
+search getcontentlength >= 100
+search getcontentlength <= 5
+search getcontentlength > 4
+search getcontentlength <> 5
+search getcontentlength != 5
+search getcontentlength = -1
+search getcontentlength = +15
+search author = 'Alice'
+search author = 'Alice Bob'
+search author like A*
+search contains 'Hello'
+search contains 'Hello WebDAV'
+search contains WebDAV
+search (author = Alice or author = Bob) and getcontentlength < 100
+search not author = Alice
+quit
+dav:!> dav:/> dav:/collection/> dav:/collection/> dav:/collection/> Using query: getcontentlength >= 100 , Found 1 results (1-1)
+
+[1] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+ succeeded.
+dav:/collection/> Using query: getcontentlength <= 5 , Found 4 results (1-4)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[3] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[4] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+dav:/collection/> Using query: getcontentlength > 4 , Found 3 results (1-3)
+
+[1] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[2] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+dav:/collection/> Using query: getcontentlength <> 5 , Found 6 results (1-6)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[3] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[4] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[5] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+[6] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+dav:/collection/> Using query: getcontentlength != 5 ,  failed:
+Syntax error: Invalid operator in the search condition.
+dav:/collection/> Using query: getcontentlength = -1 ,  succeeded.
+dav:/collection/> Using query: getcontentlength = +15 , Found 1 results (1-1)
+
+[1] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+dav:/collection/> Using query: author = Alice , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+dav:/collection/> Using query: author = 'Alice Bob' ,  succeeded.
+dav:/collection/> [Matching... no matches.]
+Using query: author like A* , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+dav:/collection/> Using query: contains Hello ,  succeeded.
+dav:/collection/> Using query: contains 'Hello WebDAV' ,  succeeded.
+dav:/collection/> Using query: contains WebDAV ,  succeeded.
+dav:/collection/> Using query: (author = Alice or author = Bob) and getcontentlength < 100 , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+dav:/collection/> Using query: not author = Alice , Found 3 results (1-3)
+
+[1] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[2] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[3] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+dav:/collection/> Connection to `127.0.0.1' closed.

@@ -1,0 +1,8 @@
+open http://127.0.0.1:18080/
+cd collection
+logout
+ls
+quit
+dav:!> dav:/> dav:/collection/> dav:/collection/> Listing collection `/collection/': succeeded.
+        readme.txt                            15  Jan  1  2019
+dav:/collection/> Connection to `127.0.0.1' closed.

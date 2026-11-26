@@ -1,0 +1,10 @@
+
+# comment
+echo value#comment
+quit
+[?2004hdav:!> 
+[?2004l[?2004hdav:!> # comment
+[?2004l[?2004hdav:!> echo value#comment
+[?2004lvalue 
+[?2004hdav:!> quit
+[?2004l

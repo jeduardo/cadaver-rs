@@ -2,9 +2,11 @@
 """Configure and build cadaver with and without readline support."""
 
 import argparse
+import os
 import pathlib
 import shutil
 import subprocess
+import sys
 
 from process_utils import terminate_process_group
 
@@ -14,6 +16,31 @@ BUILD_TIMEOUT_SECONDS = 1800
 C_SOURCE = ROOT / "upstream" / "cadaver"
 READLINE_PATCH = ROOT / "tests/contract/patches/readline-profile.patch"
 COMMON_OPTIONS = ["--disable-nls", "--with-included-neon", "--with-ssl=openssl"]
+
+
+def configure_macos_openssl():
+    if sys.platform != "darwin" or os.environ.get("PKG_CONFIG_PATH"):
+        return
+
+    brew = shutil.which("brew")
+    if brew is None:
+        return
+
+    try:
+        result = subprocess.run(
+            [brew, "--prefix", "openssl@3"],
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+    except OSError:
+        return
+    if result.returncode != 0:
+        return
+
+    pkg_config_dir = pathlib.Path(result.stdout.strip()) / "lib/pkgconfig"
+    if pkg_config_dir.is_dir():
+        os.environ["PKG_CONFIG_PATH"] = str(pkg_config_dir)
 
 
 def run(command, cwd, timeout_seconds=BUILD_TIMEOUT_SECONDS):
@@ -61,6 +88,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", required=True, type=pathlib.Path)
     args = parser.parse_args()
+    configure_macos_openssl()
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     source_dir = prepare_source(output_dir)

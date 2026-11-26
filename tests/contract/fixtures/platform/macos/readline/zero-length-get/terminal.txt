@@ -1,0 +1,6 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> get empty.txt
+Downloading `empty.txt' to `empty.txt': [.] succeeded.
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

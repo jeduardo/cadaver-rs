@@ -1,0 +1,10 @@
+open http://127.0.0.1:18080/
+less collection/readme.txt
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> less collection/readme.txt
+[?2004lDisplaying `collection/readme.txt':
+Error! Could not spawn pager `/work/tests/contract/helpers/fake-pager.py':
+Too many open files
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

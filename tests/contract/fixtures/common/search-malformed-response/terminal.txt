@@ -1,0 +1,11 @@
+open http://127.0.0.1:18080/
+cd collection
+search author = Alice
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> search author = Alice
+[?2004lUsing query: author = Alice ,  failed:
+XML : No href info in the <response>...</response>
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

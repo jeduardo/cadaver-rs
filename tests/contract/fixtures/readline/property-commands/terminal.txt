@@ -1,0 +1,52 @@
+open http://127.0.0.1:18080/
+cd collection
+set namespace urn:example
+propset readme.txt color blue
+propget readme.txt color
+chexec + readme.txt
+propnames readme.txt
+propget readme.txt
+propdel readme.txt color
+chexec - readme.txt
+propget readme.txt color
+chexec x readme.txt
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> set namespace urn:example
+[?2004l[?2004hdav:/collection/> propset readme.txt color blue
+[?2004lSetting property on `readme.txt': succeeded.
+[?2004hdav:/collection/> propget readme.txt color
+[?2004lFetching properties for `readme.txt':
+Value of color is: blue
+[?2004hdav:/collection/> chexec + readme.txt
+[?2004lSetting isexecutable `readme.txt': succeeded.
+[?2004hdav:/collection/> propnames readme.txt
+[?2004lFetching property names for readme.txt:
+ DAV:resourcetype
+ DAV:getcontentlength
+ DAV:getlastmodified
+ urn:examplecolor
+ http://apache.org/dav/props/executable
+ DAV:lockdiscovery
+[?2004hdav:/collection/> propget readme.txt
+[?2004lFetching properties for `readme.txt':
+• DAV:resourcetype = 
+• DAV:getcontentlength = 15
+• DAV:getlastmodified = Tue, 01 Jan 2019 00:00:00 GMT
+• urn:examplecolor = blue
+• http://apache.org/dav/props/executable = T
+• DAV:lockdiscovery = 
+[?2004hdav:/collection/> propdel readme.txt color
+[?2004lDeleting property on `readme.txt': succeeded.
+[?2004hdav:/collection/> chexec - readme.txt
+[?2004lSetting isexecutable `readme.txt': succeeded.
+[?2004hdav:/collection/> propget readme.txt color
+[?2004lFetching properties for `readme.txt':
+Could not fetch property: 404 Not Found
+[?2004hdav:/collection/> chexec x readme.txt
+[?2004lUse:
+   chexec + readme.txt   to make the resource executable
+or chexec - readme.txt   to make the resource unexecutable
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

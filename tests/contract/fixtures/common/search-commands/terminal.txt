@@ -1,0 +1,114 @@
+open http://127.0.0.1:18080/
+cd collection
+unset searchall
+set searchdepth 0
+search getcontentlength = 0
+set searchdepth 1
+search getcontentlength < 100
+set searchdepth infinity
+search author = Alice
+set searchall
+search getcontentlength < 100
+search author = Alice
+set searchorder getcontentlength
+search getcontentlength < 100
+unset searchorder
+set searchdorder getcontentlength
+search getcontentlength < 100
+unset searchdorder
+search getcontentlength ~ 15
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> unset searchall
+[?2004l[?2004hdav:/collection/> set searchdepth 0
+[?2004l[?2004hdav:/collection/> search getcontentlength = 0
+[?2004lUsing query: getcontentlength = 0 , Found 1 results (1-1)
+
+[1] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+[?2004hdav:/collection/> set searchdepth 1
+[?2004l[?2004hdav:/collection/> search getcontentlength < 100
+[?2004lUsing query: getcontentlength < 100 , Found 4 results (1-4)
+
+[1] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[2] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+[4] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+[?2004hdav:/collection/> set searchdepth infinity
+[?2004l[?2004hdav:/collection/> search author = Alice
+[?2004lUsing query: author = Alice , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+[?2004hdav:/collection/> set searchall
+[?2004l[?2004hdav:/collection/> search getcontentlength < 100
+[?2004lUsing query: getcontentlength < 100 , Found 5 results (1-5)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+	-  urn:example:color = yellow
+	-  DAV::author = Alice
+[2] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[3] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+	-  urn:example:color = green
+	-  DAV::author = Bob
+[4] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+	-  urn:example:color = red
+	-  DAV::author = Alice
+[5] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+[?2004hdav:/collection/> search author = Alice
+[?2004lUsing query: author = Alice , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+	-  urn:example:color = yellow
+	-  DAV::author = Alice
+[2] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+	-  urn:example:color = blue
+	-  DAV::author = Alice
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+	-  urn:example:color = red
+	-  DAV::author = Alice
+ succeeded.
+[?2004hdav:/collection/> set searchorder getcontentlength
+[?2004l[?2004hdav:/collection/> search getcontentlength < 100
+[?2004lUsing query: getcontentlength < 100 , Found 5 results (1-5)
+
+[1] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+	-  urn:example:color = red
+	-  DAV::author = Alice
+[2] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+	-  urn:example:color = green
+	-  DAV::author = Bob
+[3] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+	-  urn:example:color = yellow
+	-  DAV::author = Alice
+[4] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[5] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+[?2004hdav:/collection/> unset searchorder
+[?2004l[?2004hdav:/collection/> set searchdorder getcontentlength
+[?2004l[?2004hdav:/collection/> search getcontentlength < 100
+[?2004lUsing query: getcontentlength < 100 , Found 5 results (1-5)
+
+[1] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[2] /collection/                                       0  Jan  1  2019 <httpd/unix>
+[3] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+	-  urn:example:color = yellow
+	-  DAV::author = Alice
+[4] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+	-  urn:example:color = green
+	-  DAV::author = Bob
+[5] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+	-  urn:example:color = red
+	-  DAV::author = Alice
+ succeeded.
+[?2004hdav:/collection/> unset searchdorder
+[?2004l[?2004hdav:/collection/> search getcontentlength ~ 15
+[?2004lUsing query: getcontentlength ~ 15 ,  failed:
+Syntax error: Invalid operator in the search condition.
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

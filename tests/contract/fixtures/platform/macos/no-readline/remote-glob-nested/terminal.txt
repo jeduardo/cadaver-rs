@@ -1,0 +1,14 @@
+open http://127.0.0.1:18080/
+cd collection
+mget nested/*.txt
+mget nested/*/
+quit
+dav:!> dav:/> dav:/collection/> [Matching... 1 match.]
+Downloading `nested/deep.txt' to `deep.txt':
+ succeeded.
+dav:/collection/> [Matching... 2 matches.]
+Downloading `nested/folder//' to `': failed:
+No such file or directory
+Downloading `nested/deep.txt/' to `': failed:
+No such file or directory
+dav:/collection/> Connection to `127.0.0.1' closed.

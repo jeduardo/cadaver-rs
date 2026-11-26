@@ -1,0 +1,9 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lpropnames collection/readme.txt[?2004l
+Fetching property names for collection/readme.txt:
+ DAV:resourcetype
+ DAV:getcontentlength
+ DAV:getlastmodified
+ DAV:lockdiscovery
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

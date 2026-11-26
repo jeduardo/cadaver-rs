@@ -1,12 +1,16 @@
 import os
 import shutil
 import sys
+from dataclasses import replace
 import tempfile
 import unittest
 from pathlib import Path
 
 from cases import Case
-from run import compare_result, fixture_directory, run_case
+from run import (
+    compare_result, fixture_directory, readline_input_steps,
+    readline_key_steps, run_case,
+)
 from harness import RunResult
 from webdav_server import WebDAVServer
 
@@ -94,6 +98,49 @@ class ContractTests(unittest.TestCase):
         )
         compare_result(case, result, fixture)
 
+    def test_terminal_normalizes_contract_root_paths(self):
+        from unittest.mock import patch
+        from run import CONTRACT_PATH_PREFIX
+
+        fixture = self.root / "contract-path-case"
+        fixture.mkdir()
+        (fixture / "status.txt").write_bytes(b"0\n")
+        expected_root = b"/old checkout/tests/contract"
+        (fixture / "terminal.txt").write_bytes(
+            b"set pager " + expected_root + b"/helpers/fake-pager.py\n"
+            b"file://" + expected_root + b"/fixtures/client.p12\n"
+        )
+        contract_dir = self.root / "current checkout" / "tests" / "contract"
+        actual_root = os.fsencode(contract_dir)
+        case = Case("contract-path", (), b"", True, 2, 0, fixture)
+        result = RunResult(
+            0, b"", b"",
+            b"set pager " + actual_root + b"/helpers/fake-pager.py\n"
+            b"file://" + actual_root + b"/fixtures/client.p12\n",
+            False,
+        )
+
+        with patch("run.CONTRACT_DIR", contract_dir):
+            compare_result(case, result, fixture)
+
+    def test_rust_edit_temp_paths_normalize_to_the_c_fixture(self):
+        fixture = self.root / "rust-edit-temp-case"
+        fixture.mkdir()
+        (fixture / "status.txt").write_bytes(b"0\n")
+        (fixture / "terminal.txt").write_bytes(
+            b"path /tmp/cadaver-edit-XXXXXX.txt\n"
+        )
+        case = Case("rust-edit-temp", (), b"", True, 2, 0, fixture)
+        result = RunResult(
+            0,
+            b"",
+            b"",
+            b"path /var/folders/tmp/cadaver-rs-edit-a1b2c3.txt\n",
+            False,
+        )
+
+        compare_result(case, result, fixture, implementation="rust")
+
     def test_transfer_progress_normalization_removes_timing_frames(self):
         from cases import Case
         fixture = self.root / "progress-case"
@@ -119,6 +166,61 @@ class ContractTests(unittest.TestCase):
         (profile / "stdout.txt").write_bytes(b"override\n")
         self.assertEqual(fixture_directory(self.root, "readline", "sample"), profile)
         self.assertEqual(fixture_directory(self.root, "no-readline", "sample"), self.common)
+
+    def test_c_input_overrides_are_limited_to_the_selected_profile(self):
+        common_inputs = ((b"common prompt", b"common input\n"),)
+        c_readline_inputs = ((b"C readline prompt", b"C readline input\n"),)
+        c_no_readline_inputs = (
+            (b"C no-readline prompt", b"C no-readline input\n"),
+        )
+        case = Case(
+            "sample", (), b"", True, 2, 0, self.common,
+            interactive_inputs=common_inputs,
+            c_interactive_inputs={
+                "readline": c_readline_inputs,
+                "no-readline": c_no_readline_inputs,
+            },
+        )
+
+        self.assertEqual(
+            readline_input_steps(case, "no-readline", implementation="c"),
+            c_no_readline_inputs,
+        )
+        self.assertEqual(
+            readline_input_steps(case, "no-readline", implementation="rust"),
+            common_inputs,
+        )
+        self.assertEqual(
+            readline_input_steps(case, "readline", implementation="c"),
+            readline_key_steps(c_readline_inputs),
+        )
+
+    def test_c_fixture_update_reuses_an_implementation_override(self):
+        from unittest.mock import patch
+        from run import update_fixture_for_target
+
+        c_override = self.root / "c" / "no-readline" / "sample"
+        c_override.mkdir(parents=True)
+        (c_override / "status.txt").write_bytes(b"0\n")
+        (c_override / "stdout.txt").write_bytes(b"old C output\n")
+        (c_override / "stderr.txt").write_bytes(b"")
+        actual = {
+            "status.txt": b"0\n",
+            "stdout.txt": b"new C output\n",
+            "stderr.txt": b"",
+        }
+
+        with patch("run.sys.platform", "darwin"):
+            destination = update_fixture_for_target(
+                self.root, "c", "no-readline", "sample", actual
+            )
+
+        self.assertEqual(destination, c_override)
+        self.assertEqual(
+            {path.name: path.read_bytes() for path in c_override.iterdir()},
+            actual,
+        )
+        self.assertEqual((self.common / "stdout.txt").read_bytes(), b"hello\n")
 
     def test_implementation_fixture_precedes_profile_then_common(self):
         profile = self.root / "readline" / "sample"
@@ -147,6 +249,576 @@ class ContractTests(unittest.TestCase):
             ),
             common_only,
         )
+
+    def test_macos_fixture_precedes_profile_but_not_rust_override(self):
+        from unittest.mock import patch
+
+        profile = self.root / "readline" / "sample"
+        profile.mkdir(parents=True)
+        platform = self.root / "platform" / "macos" / "readline" / "sample"
+        platform.mkdir(parents=True)
+        rust = self.root / "rust" / "readline" / "sample"
+        rust.mkdir(parents=True)
+        rust_platform = (
+            self.root / "rust" / "platform" / "macos" / "readline"
+            / "sample"
+        )
+
+        with patch("run.sys.platform", "darwin"):
+            self.assertEqual(
+                fixture_directory(
+                    self.root, "readline", "sample", implementation="c"
+                ),
+                platform,
+            )
+            self.assertEqual(
+                fixture_directory(
+                    self.root, "readline", "sample", implementation="rust"
+                ),
+                rust,
+            )
+            rust_platform.mkdir(parents=True)
+            self.assertEqual(
+                fixture_directory(
+                    self.root, "readline", "sample", implementation="rust"
+                ),
+                rust_platform,
+            )
+
+    def test_macos_rust_fixture_update_is_platform_scoped(self):
+        from inspect import signature
+        from unittest.mock import patch
+        from run import update_fixture_for_target
+
+        rust_profile = self.root / "rust" / "no-readline" / "sample"
+        rust_profile.mkdir(parents=True)
+        (rust_profile / "status.txt").write_bytes(b"0\n")
+        (rust_profile / "stdout.txt").write_bytes(b"Rust profile\n")
+        (rust_profile / "stderr.txt").write_bytes(b"")
+        macos_output = {
+            "status.txt": b"0\n",
+            "stdout.txt": b"Rust macOS\n",
+            "stderr.txt": b"",
+        }
+        platform = (
+            self.root / "rust" / "platform" / "macos" / "no-readline"
+            / "sample"
+        )
+
+        self.assertIn("platform_specific", signature(update_fixture_for_target).parameters)
+        with patch("run.sys.platform", "darwin"):
+            destination = update_fixture_for_target(
+                self.root, "rust", "no-readline", "sample", macos_output,
+                platform_specific=True,
+            )
+            self.assertEqual(
+                fixture_directory(
+                    self.root, "no-readline", "sample", implementation="rust"
+                ),
+                platform,
+            )
+
+        self.assertEqual(destination, platform)
+        self.assertEqual(
+            (rust_profile / "stdout.txt").read_bytes(), b"Rust profile\n"
+        )
+        self.assertEqual(
+            (self.common / "stdout.txt").read_bytes(), b"hello\n"
+        )
+
+    def test_macos_c_fixture_update_preserves_shared_fixture(self):
+        from unittest.mock import patch
+        from run import update_fixture_for_profile
+
+        baseline = {
+            path.name: path.read_bytes()
+            for path in self.common.iterdir()
+            if path.is_file()
+        }
+        macos_output = dict(baseline)
+        macos_output["stdout.txt"] = b"macOS output\n"
+        platform = self.root / "platform" / "macos" / "no-readline" / "sample"
+
+        with patch("run.sys.platform", "darwin"):
+            destination = update_fixture_for_profile(
+                self.root, "no-readline", "sample", macos_output
+            )
+            self.assertEqual(destination, platform)
+            self.assertEqual(
+                {path.name: path.read_bytes() for path in self.common.iterdir()},
+                baseline,
+            )
+            self.assertEqual(
+                {path.name: path.read_bytes() for path in platform.iterdir()},
+                macos_output,
+            )
+
+            destination = update_fixture_for_profile(
+                self.root, "no-readline", "sample", baseline
+            )
+
+        self.assertEqual(destination, self.common)
+        self.assertFalse(platform.exists())
+
+    def test_edit_temp_failure_library_is_built_outside_contract_tree(self):
+        from run import build_edit_temp_library
+
+        library = build_edit_temp_library()
+
+        self.assertTrue(library.is_file())
+        self.assertFalse(
+            library.resolve().is_relative_to(Path(__file__).parent.resolve())
+        )
+
+    def test_server_url_rewrite_preserves_localhost_host(self):
+        from run import replace_server_url
+
+        self.assertEqual(
+            replace_server_url(
+                "http://localhost:18080/path",
+                "http://127.0.0.1:54321/",
+            ),
+            "http://localhost:54321/path",
+        )
+
+    def test_server_url_rewrite_preserves_requested_scheme(self):
+        from run import normalize_server_url, replace_server_url
+
+        fixture_url = b"https://127.0.0.1:18080/"
+        dynamic_url = replace_server_url(
+            fixture_url, "http://127.0.0.1:54321/"
+        )
+
+        self.assertEqual(dynamic_url, b"https://127.0.0.1:54321/")
+        self.assertEqual(
+            normalize_server_url(dynamic_url, "http://127.0.0.1:54321/"),
+            fixture_url,
+        )
+
+    def test_run_case_normalizes_unique_workspace_paths(self):
+        import run as runner
+        from unittest.mock import patch
+
+        fixture = self.root / "common" / "workspace-path"
+        fixture.mkdir()
+        (fixture / "status.txt").write_bytes(b"0\n")
+        (fixture / "stdout.txt").write_bytes(
+            f"{self.root}/workspace-root/work\n"
+            f"{self.root}/workspace-root/home\n".encode()
+        )
+        (fixture / "stderr.txt").write_bytes(b"")
+        case = Case("workspace-path", (), b"", False, 2, 0, fixture)
+        binary = self.root / "child"
+        binary.write_text(
+            "#!/bin/sh\nprintf '%s\\n%s\\n' \"$PWD\" \"$HOME\"\n"
+        )
+        binary.chmod(0o755)
+        workspace_base = self.root / "workspace-root"
+
+        with patch.object(runner, "WORKSPACE", workspace_base):
+            run_case(binary, case, self.root, "no-readline")
+
+    def test_run_case_normalizes_localhost_output_url(self):
+        import run as runner
+        from unittest.mock import patch
+
+        class FakeServer:
+            url = "http://127.0.0.1:54321/"
+
+            def start(self, **_arguments):
+                pass
+
+            def close(self):
+                pass
+
+        case = replace(
+            self.case,
+            id="localhost-case",
+            arguments=("http://localhost:18080/",),
+            use_pty=True,
+        )
+        captured = {}
+
+        def capture_run_program(_binary, arguments, *_args, **_kwargs):
+            captured["arguments"] = arguments
+            return RunResult(
+                0, b"", b"", b"connected http://localhost:54321/\n", False
+            )
+
+        def capture_comparison(_case, result, *_args, **_kwargs):
+            captured["terminal"] = result.terminal
+
+        with (
+            patch.object(runner, "WORKSPACE", self.root / "workspace"),
+            patch.object(runner, "WebDAVServer", return_value=FakeServer()),
+            patch.object(runner, "run_program", capture_run_program),
+            patch.object(
+                runner, "compare_result", side_effect=capture_comparison
+            ),
+        ):
+            runner.run_case(
+                self.root / "cadaver", case, self.root, "readline", "rust"
+            )
+
+        self.assertEqual(
+            captured["arguments"], ("http://localhost:54321/",)
+        )
+        self.assertEqual(
+            captured["terminal"], b"connected http://localhost:18080/\n"
+        )
+
+    def test_input_prompt_pattern_matches_non_webdav_prompts(self):
+        from run import PTY_PROMPT_PATTERN
+
+        self.assertRegex(b"\ndav:/? ", PTY_PROMPT_PATTERN)
+
+    def test_run_case_rewrites_urls_in_staged_interactive_inputs(self):
+        import run as runner
+        from unittest.mock import patch
+
+        class FakeServer:
+            url = "http://127.0.0.1:54321/"
+
+            def start(self, **_arguments):
+                pass
+
+            def close(self):
+                pass
+
+        case = replace(
+            self.case,
+            id="interactive-url-case",
+            use_pty=True,
+            interactive_inputs=((
+                b"dav:!> ",
+                b"set client-cert /work/tests/contract/fixtures/tls/client.p12\n"
+                b"open http://127.0.0.1:18080/\n",
+            ),),
+        )
+        captured = {}
+
+        def capture_run_program(*_args, **kwargs):
+            captured["inputs"] = kwargs["interactive_inputs"]
+            return RunResult(0, b"", b"", b"", False)
+
+        with (
+            patch.object(runner, "WORKSPACE", self.root / "workspace"),
+            patch.object(runner, "WebDAVServer", return_value=FakeServer()),
+            patch.object(runner, "run_program", capture_run_program),
+            patch.object(runner, "compare_result"),
+        ):
+            runner.run_case(
+                self.root / "cadaver", case, self.root, "no-readline", "rust"
+            )
+
+        self.assertEqual(
+            captured["inputs"],
+            ((
+                b"dav:!> ",
+                b"set client-cert "
+                + os.fsencode(runner.CONTRACT_DIR)
+                + b"/fixtures/tls/client.p12\n"
+                b"open http://127.0.0.1:54321/\n",
+            ),),
+        )
+
+    def test_run_case_rewrites_urls_before_readline_key_steps(self):
+        import run as runner
+        from unittest.mock import patch
+
+        class FakeServer:
+            url = "http://127.0.0.1:54321/"
+
+            def start(self, **_arguments):
+                pass
+
+            def close(self):
+                pass
+
+        case = replace(
+            self.case,
+            id="readline-interactive-url-case",
+            use_pty=True,
+            readline_interactive_inputs=((
+                b"dav:!> ",
+                b"set client-cert /work/tests/contract/fixtures/tls/client.p12\n"
+                b"open http://127.0.0.1:18080/\n",
+            ),),
+        )
+        captured = {}
+
+        def capture_run_program(*_args, **kwargs):
+            captured["inputs"] = kwargs["interactive_inputs"]
+            return RunResult(0, b"", b"", b"", False)
+
+        with (
+            patch.object(runner, "WORKSPACE", self.root / "workspace"),
+            patch.object(runner, "WebDAVServer", return_value=FakeServer()),
+            patch.object(runner, "run_program", capture_run_program),
+            patch.object(runner, "compare_result"),
+        ):
+            runner.run_case(
+                self.root / "cadaver", case, self.root, "readline", "rust"
+            )
+
+        typed_input = b"".join(value for _, value in captured["inputs"])
+        self.assertIn(b"open http://127.0.0.1:54321/", typed_input)
+        self.assertIn(
+            b"set client-cert "
+            + os.fsencode(runner.CONTRACT_DIR)
+            + b"/fixtures/tls/client.p12",
+            typed_input,
+        )
+        self.assertNotIn(b"open http://127.0.0.1:18080/", typed_input)
+
+    def test_run_case_can_send_input_without_waiting_for_a_prompt(self):
+        import run as runner
+        from unittest.mock import patch
+
+        class FakeServer:
+            url = "http://127.0.0.1:54321/"
+
+            def start(self, **_arguments):
+                pass
+
+            def close(self):
+                pass
+
+        case = replace(
+            self.case,
+            id="batch-input-case",
+            input_bytes=b"open http://127.0.0.1:18080/\\nquit\\n",
+            use_pty=True,
+            prompt_gated_input=False,
+        )
+        captured = {}
+
+        def capture_run_program(*_args, **kwargs):
+            captured["input_prompt_pattern"] = kwargs["input_prompt_pattern"]
+            return RunResult(0, b"", b"", b"", False)
+
+        with (
+            patch.object(runner, "WORKSPACE", self.root / "workspace"),
+            patch.object(runner, "WebDAVServer", return_value=FakeServer()),
+            patch.object(runner, "run_program", capture_run_program),
+            patch.object(runner, "compare_result"),
+        ):
+            runner.run_case(
+                self.root / "cadaver", case, self.root, "no-readline", "rust"
+            )
+
+        self.assertIsNone(captured["input_prompt_pattern"])
+
+    def test_run_case_disables_lock_support_for_existing_cases(self):
+        import run as runner
+        from unittest.mock import patch
+
+        class FakeServer:
+            url = "http://127.0.0.1:54321/"
+            _supports_locks = True
+
+            def start(self, **_arguments):
+                captured["supports_locks"] = self._supports_locks
+
+            def close(self):
+                pass
+
+        captured = {}
+        with (
+            patch.object(runner, "WORKSPACE", self.root / "workspace"),
+            patch.object(runner, "WebDAVServer", return_value=FakeServer()),
+            patch.object(
+                runner, "run_program",
+                return_value=RunResult(0, b"", b"", b"", False),
+            ),
+            patch.object(runner, "compare_result"),
+        ):
+            runner.run_case(
+                self.root / "cadaver", self.case, self.root, "no-readline",
+                implementation="rust",
+            )
+
+        self.assertFalse(captured["supports_locks"])
+
+    def test_run_case_gates_rust_readline_input_for_added_cases(self):
+        import run as runner
+        from unittest.mock import patch
+
+        class FakeServer:
+            url = "http://127.0.0.1:54321/"
+
+            def start(self, **_arguments):
+                pass
+
+            def close(self):
+                pass
+
+        case = replace(
+            self.case,
+            id="readline-batch-input-case",
+            input_bytes=b"quit\\n",
+            use_pty=True,
+            prompt_gated_input=False,
+        )
+        captured = {}
+
+        def capture_run_program(*_args, **kwargs):
+            captured["input_prompt_pattern"] = kwargs["input_prompt_pattern"]
+            return RunResult(0, b"", b"", b"", False)
+
+        with (
+            patch.object(runner, "WORKSPACE", self.root / "workspace"),
+            patch.object(runner, "WebDAVServer", return_value=FakeServer()),
+            patch.object(runner, "run_program", capture_run_program),
+            patch.object(runner, "compare_result"),
+        ):
+            runner.run_case(
+                self.root / "cadaver", case, self.root, "readline",
+                implementation="rust",
+            )
+
+        self.assertEqual(
+            captured["input_prompt_pattern"], runner.PTY_PROMPT_PATTERN
+        )
+
+    def test_run_case_uses_tls_server_configuration_and_url(self):
+        import run as runner
+        from unittest.mock import patch
+
+        class FakeServer:
+            url = "https://127.0.0.1:54321/"
+
+            def __init__(self):
+                self.start_arguments = None
+
+            def start(self, **arguments):
+                self.start_arguments = arguments
+
+            def close(self):
+                pass
+
+        certificate = self.root / "server.pem"
+        key = self.root / "server.key"
+        case = replace(
+            self.case,
+            id="tls-case",
+            arguments=("https://127.0.0.1:18080/",),
+            tls_certfile=certificate,
+            tls_keyfile=key,
+        )
+        server = FakeServer()
+        captured = {}
+
+        def capture_run_program(_binary, arguments, *_args, **_kwargs):
+            captured["arguments"] = arguments
+            return RunResult(0, b"", b"", b"", False)
+
+        with (
+            patch.object(runner, "WORKSPACE", self.root / "workspace"),
+            patch.object(runner, "WebDAVServer", return_value=server),
+            patch.object(runner, "run_program", capture_run_program),
+            patch.object(runner, "compare_result"),
+        ):
+            runner.run_case(
+                self.root / "cadaver", case, self.root, "readline", "rust"
+            )
+
+        self.assertEqual(
+            server.start_arguments,
+            {"tls_certfile": certificate, "tls_keyfile": key},
+        )
+        self.assertEqual(captured["arguments"], ("https://127.0.0.1:54321/",))
+
+    def test_run_case_rewrites_workspace_paths_in_environment(self):
+        import run as runner
+        from unittest.mock import patch
+
+        class FakeServer:
+            url = "http://127.0.0.1:54321/"
+
+            def start(self, **_arguments):
+                pass
+
+            def close(self):
+                pass
+
+        workspace_base = self.root / "workspace-base"
+        case = replace(
+            self.case,
+            environment={
+                "PATH": f"{workspace_base}/work:/usr/bin:/bin",
+            },
+        )
+        captured = {}
+
+        def capture_run_program(_binary, _arguments, _input, cwd,
+                                environment, *_args, **_kwargs):
+            captured["cwd"] = cwd
+            captured["path"] = environment["PATH"]
+            return RunResult(0, b"hello\\n", b"", b"", False)
+
+        with (
+            patch.object(runner, "WORKSPACE", workspace_base),
+            patch.object(runner, "WebDAVServer", return_value=FakeServer()),
+            patch.object(runner, "run_program", capture_run_program),
+            patch.object(runner, "compare_result"),
+        ):
+            runner.run_case(
+                self.root / "cadaver", case, self.root, "readline", "rust"
+            )
+
+        self.assertEqual(
+            captured["path"], f"{captured['cwd']}/work:/usr/bin:/bin"
+        )
+
+    def test_run_case_rewrites_edit_temp_preload_for_platform(self):
+        import run as runner
+        from unittest.mock import patch
+
+        class FakeServer:
+            url = "http://127.0.0.1:54321/"
+
+            def start(self, **_arguments):
+                pass
+
+            def close(self):
+                pass
+
+        library = self.root / "libfail-edit-temp-create.so"
+        case = replace(
+            self.case,
+            environment={
+                "LD_PRELOAD": (
+                    "/work/tests/helpers/libfail-edit-temp-create.so"
+                ),
+            },
+        )
+        captured = {}
+
+        def capture_run_program(_binary, _arguments, _input, _cwd,
+                                environment, *_args, **_kwargs):
+            captured.update(environment)
+            return RunResult(0, b"", b"", b"", False)
+
+        with (
+            patch.object(runner, "WORKSPACE", self.root / "workspace"),
+            patch.object(runner, "WebDAVServer", return_value=FakeServer()),
+            patch.object(
+                runner, "build_edit_temp_library", return_value=library
+            ),
+            patch.object(runner, "run_program", capture_run_program),
+            patch.object(runner, "compare_result"),
+        ):
+            runner.run_case(
+                self.root / "cadaver", case, self.root, "readline", "rust"
+            )
+
+        if sys.platform == "darwin":
+            self.assertEqual(captured["DYLD_INSERT_LIBRARIES"], str(library))
+            self.assertEqual(captured["DYLD_FORCE_FLAT_NAMESPACE"], "1")
+            self.assertNotIn("LD_PRELOAD", captured)
+        else:
+            self.assertEqual(captured["LD_PRELOAD"], str(library))
 
     def test_run_cases_continues_after_a_failed_case(self):
         from unittest.mock import patch
@@ -257,27 +929,38 @@ class ContractTests(unittest.TestCase):
 
     def test_preexisting_workspace_is_preserved(self):
         import run as runner
-        workspace = runner.WORKSPACE
-        workspace.mkdir(parents=True, exist_ok=True)
+        from unittest.mock import patch
+        workspace = self.root / "workspace"
+        workspace.mkdir()
         sentinel = workspace / "sentinel"
         sentinel.write_bytes(b"keep")
-        try:
-            with self.assertRaises(FileExistsError):
-                run_case(self.root / "missing", self.case)
-            self.assertEqual(sentinel.read_bytes(), b"keep")
-        finally:
-            import shutil
-            if workspace.exists():
-                shutil.rmtree(workspace)
+        binary = self.root / "child"
+        binary.write_text("#!/bin/sh\nprintf 'hello\\n'\n")
+        binary.chmod(0o755)
+
+        with patch.object(runner, "WORKSPACE", workspace):
+            run_case(binary, self.case)
+
+        self.assertEqual(sentinel.read_bytes(), b"keep")
+        self.assertEqual(list(workspace.iterdir()), [sentinel])
 
     def test_server_constructor_failure_removes_created_workspace(self):
         import run as runner
         from unittest.mock import patch
 
-        with patch.object(runner, "WebDAVServer", side_effect=RuntimeError("constructor failed")):
+        workspace_parent = self.root / "workspace-parent"
+        workspace_parent.mkdir()
+        workspace_base = workspace_parent / "contract"
+        with (
+            patch.object(runner, "WORKSPACE", workspace_base),
+            patch.object(
+                runner, "WebDAVServer",
+                side_effect=RuntimeError("constructor failed"),
+            ),
+        ):
             with self.assertRaisesRegex(RuntimeError, "constructor failed"):
                 run_case(self.root / "missing", self.case)
-        self.assertFalse(runner.WORKSPACE.exists())
+        self.assertEqual(list(workspace_parent.iterdir()), [])
 
     def test_missing_fixture_has_explicit_error(self):
         (self.common / "stdout.txt").unlink()
@@ -285,8 +968,8 @@ class ContractTests(unittest.TestCase):
             compare_result(self.case, RunResult(0, b"hello\n", b"", b"", False), self.common)
 
     @unittest.skipUnless(
-        sys.platform == "linux" and shutil.which("cc") is not None,
-        "requires Linux and a C compiler",
+        sys.platform in ("linux", "darwin") and shutil.which("cc") is not None,
+        "requires macOS or Linux and a C compiler",
     )
     def test_edit_temp_preload_fails_only_matching_create_calls(self):
         import os
@@ -295,7 +978,8 @@ class ContractTests(unittest.TestCase):
         helper = Path(__file__).parent / "helpers" / "fail-edit-temp-create.c"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            library = root / "libfail-edit-temp-create.so"
+            suffix = ".dylib" if sys.platform == "darwin" else ".so"
+            library = root / ("libfail-edit-temp-create" + suffix)
             probe_source = root / "probe.c"
             probe = root / "probe"
             probe_source.write_text(
@@ -313,21 +997,37 @@ class ContractTests(unittest.TestCase):
                 "O_CREAT | O_EXCL | O_WRONLY,\n"
                 "              0600);\n"
                 "  if (fd != -1 || errno != EMFILE) return 2;\n"
+                "  errno = 0;\n"
                 "  fd = open(argv[3], O_CREAT | O_EXCL | O_WRONLY, 0600);\n"
-                "  if (fd == -1) return 3;\n"
+                "  if (fd != -1 || errno != EMFILE) return 3;\n"
+                "  errno = 0;\n"
+                "  fd = openat(AT_FDCWD, argv[4], "
+                "O_CREAT | O_EXCL | O_WRONLY,\n"
+                "              0600);\n"
+                "  if (fd != -1 || errno != EMFILE) return 4;\n"
+                "  fd = open(argv[5], O_CREAT | O_EXCL | O_WRONLY, 0600);\n"
+                "  if (fd == -1) return 5;\n"
                 "  close(fd);\n"
-                "  unlink(argv[3]);\n"
+                "  unlink(argv[5]);\n"
                 "  return 0;\n"
                 "}\n"
             )
+            helper_flags = (
+                ["-dynamiclib"]
+                if sys.platform == "darwin"
+                else ["-shared", "-fPIC"]
+            )
+            warning_flags = ["-Wall", "-Wextra"]
+            if sys.platform == "linux":
+                warning_flags.append("-Werror")
+            helper_command = [
+                "cc", *warning_flags, *helper_flags, "-o", str(library),
+                str(helper),
+            ]
+            if sys.platform == "linux":
+                helper_command.append("-ldl")
             subprocess.run(
-                [
-                    "cc", "-Wall", "-Wextra", "-Werror", "-shared",
-                    "-fPIC", "-o", str(library), str(helper), "-ldl",
-                ],
-                check=True,
-                capture_output=True,
-                text=True,
+                helper_command, check=True, capture_output=True, text=True
             )
             subprocess.run(
                 [
@@ -338,16 +1038,29 @@ class ContractTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            environment = dict(os.environ, LD_PRELOAD=str(library))
-            with tempfile.TemporaryDirectory(
-                prefix="cadaver-edit-", dir="/tmp"
-            ) as edit_dir:
+            environment = dict(os.environ)
+            if sys.platform == "darwin":
+                environment["DYLD_INSERT_LIBRARIES"] = str(library)
+                environment["DYLD_FORCE_FLAT_NAMESPACE"] = "1"
+            else:
+                environment["LD_PRELOAD"] = str(library)
+            with (
+                tempfile.TemporaryDirectory(
+                    prefix="cadaver-edit-", dir="/tmp"
+                ) as edit_dir,
+                tempfile.TemporaryDirectory(
+                    prefix="cadaver-rs-edit-", dir="/tmp"
+                ) as rust_edit_dir,
+            ):
                 edit_root = Path(edit_dir)
+                rust_edit_root = Path(rust_edit_dir)
                 subprocess.run(
                     [
                         str(probe),
                         str(edit_root / "open-probe"),
                         str(edit_root / "openat-probe"),
+                        str(rust_edit_root / "open-probe"),
+                        str(rust_edit_root / "openat-probe"),
                         str(root / "ordinary-file"),
                     ],
                     check=True,
@@ -372,12 +1085,23 @@ class ContractTests(unittest.TestCase):
         (common / "status.txt").write_bytes(b"0\n")
         (common / "stderr.txt").write_bytes(b"")
         (common / "stdout.txt").write_bytes(b"readline\n")
-        target = update_fixture_for_profile(profile_root, "no-readline", "sample", {
-            "status.txt": b"0\n", "stdout.txt": b"no readline\n", "stderr.txt": b""})
+        from unittest.mock import patch
+        with patch("run.sys.platform", "linux"):
+            target = update_fixture_for_profile(
+                profile_root, "no-readline", "sample", {
+                    "status.txt": b"0\n",
+                    "stdout.txt": b"no readline\n",
+                    "stderr.txt": b"",
+                }
+            )
         self.assertEqual(target, profile_root / "no-readline" / "sample")
         self.assertEqual((common / "stdout.txt").read_bytes(), b"readline\n")
-        update_fixture_for_profile(profile_root, "readline", "sample", {
-            "status.txt": b"0\n", "stdout.txt": b"readline\n", "stderr.txt": b""})
+        with patch("run.sys.platform", "linux"):
+            update_fixture_for_profile(profile_root, "readline", "sample", {
+                "status.txt": b"0\n",
+                "stdout.txt": b"readline\n",
+                "stderr.txt": b"",
+            })
         self.assertFalse((profile_root / "readline" / "sample").exists())
 
     def test_case_helper_paths_resolve_to_contract_root(self):
@@ -429,8 +1153,12 @@ class ContractTests(unittest.TestCase):
         run_case(binary, case, self.root, "no-readline")
         self.assertEqual(len(observed), 1)
         home, work, server = observed[0]
-        self.assertEqual(home, runner.WORKSPACE / "home")
-        self.assertEqual(work, runner.WORKSPACE / "work")
+        self.assertEqual(home, work.parent / "home")
+        self.assertEqual(work, home.parent / "work")
+        self.assertEqual(home.parent.parent, runner.WORKSPACE.parent)
+        self.assertTrue(
+            home.parent.name.startswith(runner.WORKSPACE.name + "-")
+        )
         self.assertIsInstance(server, WebDAVServer)
 
     def test_outcome_callback_runs_when_updating_fixtures(self):
@@ -524,6 +1252,7 @@ class ContractTests(unittest.TestCase):
         self.assertNotIn("set overwrite off", commands)
 
     def test_profile_update_matching_common_removes_stale_override(self):
+        from unittest.mock import patch
         from run import update_fixture_for_profile
         profile_root = self.root / "fixtures"
         common = profile_root / "common" / "sample"
@@ -535,7 +1264,10 @@ class ContractTests(unittest.TestCase):
         (common / "status.txt").write_bytes(actual["status.txt"])
         (common / "stdout.txt").write_bytes(actual["stdout.txt"])
         (common / "stderr.txt").write_bytes(actual["stderr.txt"])
-        update_fixture_for_profile(profile_root, "readline", "sample", actual)
+        with patch("run.sys.platform", "linux"):
+            update_fixture_for_profile(
+                profile_root, "readline", "sample", actual
+            )
         self.assertFalse(override.exists())
 
 

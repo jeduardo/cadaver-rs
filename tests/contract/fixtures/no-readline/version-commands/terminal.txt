@@ -1,0 +1,39 @@
+open http://127.0.0.1:18080/
+cd collection
+version readme.txt
+checkout readme.txt
+ls .
+put version-two.txt readme.txt
+checkin readme.txt
+history readme.txt
+checkout readme.txt
+put discarded.txt readme.txt
+uncheckout readme.txt
+label readme.txt set release-1
+label readme.txt add stable
+label readme.txt remove stable
+label readme.txt invalid ignored
+history readme.txt
+quit
+dav:!> dav:/> dav:/collection/> Versioning `/collection/readme.txt/': succeeded.
+dav:/collection/> Checking out `/collection/readme.txt/': succeeded.
+dav:/collection/> Listing collection `/collection/': succeeded.
+      < readme.txt                            15  Jan  1  2019
+dav:/collection/> Uploading version-two.txt to `/collection/readme.txt':
+ succeeded.
+dav:/collection/> Checking in `/collection/readme.txt/': succeeded.
+dav:/collection/> Version history of `/collection/readme.txt/': 2 versions in history:
+/collection/readme.txt?version=2                 20  Jan  1  2019 <2>
+/collection/readme.txt?version=1                 15  Jan  1  2019 <1>
+dav:/collection/> Checking out `/collection/readme.txt/': succeeded.
+dav:/collection/> Uploading discarded.txt to `/collection/readme.txt':
+ succeeded.
+dav:/collection/> Cancelling check out of `/collection/readme.txt/': succeeded.
+dav:/collection/> Labelling `/collection/readme.txt/': succeeded.
+dav:/collection/> Labelling `/collection/readme.txt/': succeeded.
+dav:/collection/> Labelling `/collection/readme.txt/': succeeded.
+dav:/collection/> Invalid action `invalid' given.
+dav:/collection/> Version history of `/collection/readme.txt/': 2 versions in history:
+/collection/readme.txt?version=2                 20  Jan  1  2019 <2>
+/collection/readme.txt?version=1                 15  Jan  1  2019 <1>
+dav:/collection/> Connection to `127.0.0.1' closed.

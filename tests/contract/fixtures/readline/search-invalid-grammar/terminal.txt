@@ -1,0 +1,60 @@
+open http://127.0.0.1:18080/
+cd collection
+search getcontentlength =
+search author like
+search getcontentlength < 100 and
+search (author = Alice
+search not
+search (
+search (author = Alice) or
+search contains
+search author = "Alice \\"
+search author like "Alice \\"
+search contains "Alice \\"
+search getcontentlength ? 1
+search author = Alice unexpected
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> search getcontentlength =
+[?2004lUsing query: getcontentlength = ,  failed:
+Syntax error: An integer, quoted string or word string is expected in the search condition.
+[?2004hdav:/collection/> search author like
+[?2004lUsing query: author like ,  failed:
+Syntax error: A quoted string or a word string is expected in the search condition.
+[?2004hdav:/collection/> search getcontentlength < 100 and
+[?2004lUsing query: getcontentlength < 100 and ,  failed:
+A column name is expected in the search condition.
+[?2004hdav:/collection/> search (author = Alice
+[?2004lUsing query: (author = Alice ,  failed:
+Syntax error: A ')' is expected in the search condition.
+[?2004hdav:/collection/> search not
+[?2004lUsing query: not ,  failed:
+A column name is expected in the search condition.
+[?2004hdav:/collection/> search (
+[?2004lUsing query: ( ,  failed:
+A column name is expected in the search condition.
+[?2004hdav:/collection/> search (author = Alice) or
+[?2004lUsing query: (author = Alice) or ,  failed:
+A column name is expected in the search condition.
+[?2004hdav:/collection/> search contains
+[?2004lUsing query: contains ,  failed:
+Syntax error: A quoted string or a word string is expected in the search condition.
+[?2004hdav:/collection/> search author = "Alice \\"
+[?2004lUsing query: author = 'Alice \' ,  failed:
+An ending ' is expected in the search condition.
+[?2004hdav:/collection/> search author like "Alice \\"
+[?2004lUsing query: author like 'Alice \' ,  failed:
+An ending ' is expected in the search condition.
+[?2004hdav:/collection/> search contains "Alice \\"
+[?2004lUsing query: contains 'Alice \' ,  failed:
+An ending ' is expected in the search condition.
+[?2004hdav:/collection/> search getcontentlength ? 1
+[?2004l[Matching... no matches.]
+Using query: getcontentlength ? 1 ,  failed:
+Syntax error: Invalid operator in the search condition.
+[?2004hdav:/collection/> search author = Alice unexpected
+[?2004lUsing query: author = Alice unexpected ,  failed:
+Syntax error in the search condition.
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

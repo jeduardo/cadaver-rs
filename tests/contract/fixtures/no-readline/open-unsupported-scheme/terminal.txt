@@ -1,0 +1,4 @@
+open ftp://127.0.0.1/
+quit
+dav:!> URL scheme 'ftp' not supported.
+dav:!> 

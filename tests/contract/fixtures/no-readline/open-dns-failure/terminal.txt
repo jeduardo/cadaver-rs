@@ -1,0 +1,4 @@
+open http://cadaver-contract.invalid/
+quit
+dav:!> Could not resolve hostname `cadaver-contract.invalid': Host not found
+dav:!> 

@@ -1,0 +1,7 @@
+open http://127.0.0.1:18080/
+less collection/readme.txt
+quit
+dav:!> dav:/> Displaying `collection/readme.txt':
+Error! Could not spawn pager `/work/tests/contract/helpers/fake-pager.py':
+Too many open files
+dav:/> Connection to `127.0.0.1' closed.

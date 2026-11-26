@@ -1,0 +1,14 @@
+open http://127.0.0.1:18080/
+cd collection
+mget *.txt
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> mget *.txt
+[?2004l[Matching... 2 matches.]
+Downloading `delete-target.txt' to `delete-target.txt':
+ succeeded.
+Downloading `readme.txt' to `readme.txt':
+ succeeded.
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

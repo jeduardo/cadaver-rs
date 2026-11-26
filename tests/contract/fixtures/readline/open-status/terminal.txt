@@ -1,0 +1,6 @@
+open http://localhost:18080/
+quit
+[?2004hdav:!> open http://localhost:18080/
+[?2004lLooking up hostname... Connecting to server... connected.
+[?2004hdav:/> quit
+[?2004lConnection to `localhost' closed.

@@ -1,0 +1,24 @@
+open http://127.0.0.1:18080/
+cd collection
+set namespace urn:example
+propget readme.txt missing
+propset absent.txt color blue
+propdel absent.txt color
+propnames absent.txt
+chexec + absent.txt
+chexec x readme.txt
+quit
+dav:!> dav:/> dav:/collection/> dav:/collection/> Fetching properties for `readme.txt':
+Could not fetch property: 404 Not Found
+dav:/collection/> Setting property on `absent.txt': failed:
+404 Not Found
+dav:/collection/> Deleting property on `absent.txt': failed:
+404 Not Found
+dav:/collection/> Fetching property names for absent.txt: failed:
+404 Not Found
+dav:/collection/> Setting isexecutable `absent.txt': failed:
+404 Not Found
+dav:/collection/> Use:
+   chexec + readme.txt   to make the resource executable
+or chexec - readme.txt   to make the resource unexecutable
+dav:/collection/> Connection to `127.0.0.1' closed.

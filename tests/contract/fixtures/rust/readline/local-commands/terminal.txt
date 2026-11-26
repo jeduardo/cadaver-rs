@@ -1,0 +1,7 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026llpwd[?2004l
+Local directory: /tmp/cadaver-contract/work
+[?2004h[?2026h[Kdav:!> [7C[?2026llcd .[?2004l
+[?2004h[?2026h[Kdav:!> [7C[?2026llpwd[?2004l
+Local directory: /tmp/cadaver-contract/work
+[?2004h[?2026h[Kdav:!> [7C[?2026llls .[?2004l
+[?2004h[?2026h[Kdav:!> [7C[?2026lquit[?2004l

@@ -1,0 +1,10 @@
+open http://127.0.0.1:18080/
+cd collection
+mget *.txt
+quit
+dav:!> dav:/> dav:/collection/> [Matching... 2 matches.]
+Downloading `delete-target.txt' to `delete-target.txt':
+ succeeded.
+Downloading `readme.txt' to `readme.txt':
+ succeeded.
+dav:/collection/> Connection to `127.0.0.1' closed.

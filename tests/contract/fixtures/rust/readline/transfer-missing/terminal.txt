@@ -1,0 +1,16 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lget absent.txt[?2004l
+Downloading `absent.txt' to `absent.txt':
+ failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/> [7C[?2026lget collection/readme.txt missing-parent/destination.txt[?2004l
+Downloading `collection/readme.txt' to `missing-parent/destination.txt': failed:
+No such file or directory
+[?2004h[?2026h[Kdav:/> [7C[?2026lresumeget collection/readme.txt resume-missing.txt[?2004l
+Cannot resume download to `resume-missing.txt': No such file or directory
+[?2004h[?2026h[Kdav:/> [7C[?2026lput absent-local.txt[?2004l
+Uploading absent-local.txt to `/absent-local.txt': Could not open file: No such file or directory
+[?2004h[?2026h[Kdav:/> [7C[?2026lmput absent-multi.txt[?2004l
+Uploading absent-multi.txt to `/absent-multi.txt': Could not open file: No such file or directory
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

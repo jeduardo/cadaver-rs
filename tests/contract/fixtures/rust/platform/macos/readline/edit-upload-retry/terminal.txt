@@ -1,0 +1,14 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026ledit collection/readme.txt[?2004l
+Locking `/collection/readme.txt': succeeded.
+Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
+Progress: [                              ]   0.0% of 15 bytesProgress: [=============================>] 100.0% of 15 bytes succeeded.
+edit: Running editor: `/work/tests/contract/helpers/fake-editor.py /tmp/cadaver-edit-XXXXXX.txt'...
+edit: Changes were made.
+Uploading changes to `/collection/readme.txt'
+Progress: [=============================>] 100.0% of 22 bytes failed:
+500 Internal Server Error
+Try uploading again (y/n)? [?2004hn
+[?2004lUnlocking `/collection/readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

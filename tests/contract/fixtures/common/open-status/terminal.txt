@@ -1,0 +1,6 @@
+open http://127.0.0.1:18080/
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004lConnecting to server... connected.
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

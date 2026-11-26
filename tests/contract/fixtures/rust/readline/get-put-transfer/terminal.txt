@@ -1,0 +1,23 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lget readme.txt 'readme copy.txt'[?2004l
+Downloading `readme.txt' to `readme copy.txt':
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lresumeget readme.txt download-target.txt[?2004l
+Downloading `readme.txt' to `download-target.txt':
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lput 'upload space-☃.txt' 'standalone upload-☃.txt'[?2004l
+Uploading upload space-☃.txt to `/collection/standalone%20upload-%e2%98%83.txt':
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmget readme.txt second.txt[?2004l
+Downloading `readme.txt' to `readme.txt':
+ succeeded.
+Downloading `second.txt' to `second.txt':
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmput 'upload space-☃.txt' 'second upload.txt'[?2004l
+Uploading upload space-☃.txt to `/collection/upload%20space-%e2%98%83.txt':
+ succeeded.
+Uploading second upload.txt to `/collection/second%20upload.txt':
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

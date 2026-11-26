@@ -1,0 +1,9 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> mget no-such-*.txt
+[Matching... no matches.]
+Downloading `no-such-*.txt' to `no-such-*.txt':
+ failed:
+404 Not Found
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

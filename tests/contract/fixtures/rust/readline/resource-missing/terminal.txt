@@ -1,0 +1,25 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026ldelete absent.txt[?2004l
+Deleting `/collection/absent.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcopy absent.txt missing-copy.txt[?2004l
+Copying `/collection/absent.txt' to `/collection/missing-copy.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmove absent.txt missing-move.txt[?2004l
+Moving `/collection/absent.txt' to `/collection/missing-move.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lrm absent.txt[?2004l
+Deleting `/collection/absent.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcp absent.txt missing-alias-copy.txt[?2004l
+Copying `/collection/absent.txt' to `/collection/missing-alias-copy.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmv absent.txt missing-alias-move.txt[?2004l
+Moving `/collection/absent.txt' to `/collection/missing-alias-move.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lls missing[?2004l
+Listing collection `/collection/missing/': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

@@ -1,0 +1,11 @@
+open http://127.0.0.1:18080/
+cd collection
+history readme.txt
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> history readme.txt
+[?2004lVersion history of `/collection/readme.txt/': failed:
+XML : <prop> is in the wrong place
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

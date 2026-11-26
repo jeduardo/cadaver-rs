@@ -1,0 +1,6 @@
+open http://cadaver-contract.invalid/
+quit
+[?2004hdav:!> open http://cadaver-contract.invalid/
+[?2004lCould not resolve hostname `cadaver-contract.invalid': Host not found
+[?2004hdav:!> quit
+[?2004l

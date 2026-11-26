@@ -1,0 +1,39 @@
+open http://127.0.0.1:18080/
+cd collection
+set namespace urn:example
+propset readme.txt color blue
+propget readme.txt color
+chexec + readme.txt
+propnames readme.txt
+propget readme.txt
+propdel readme.txt color
+chexec - readme.txt
+propget readme.txt color
+chexec x readme.txt
+quit
+dav:!> dav:/> dav:/collection/> dav:/collection/> Setting property on `readme.txt': succeeded.
+dav:/collection/> Fetching properties for `readme.txt':
+Value of color is: blue
+dav:/collection/> Setting isexecutable `readme.txt': succeeded.
+dav:/collection/> Fetching property names for readme.txt:
+ DAV:resourcetype
+ DAV:getcontentlength
+ DAV:getlastmodified
+ urn:examplecolor
+ http://apache.org/dav/props/executable
+ DAV:lockdiscovery
+dav:/collection/> Fetching properties for `readme.txt':
+• DAV:resourcetype = 
+• DAV:getcontentlength = 15
+• DAV:getlastmodified = Tue, 01 Jan 2019 00:00:00 GMT
+• urn:examplecolor = blue
+• http://apache.org/dav/props/executable = T
+• DAV:lockdiscovery = 
+dav:/collection/> Deleting property on `readme.txt': succeeded.
+dav:/collection/> Setting isexecutable `readme.txt': succeeded.
+dav:/collection/> Fetching properties for `readme.txt':
+Could not fetch property: 404 Not Found
+dav:/collection/> Use:
+   chexec + readme.txt   to make the resource executable
+or chexec - readme.txt   to make the resource unexecutable
+dav:/collection/> Connection to `127.0.0.1' closed.

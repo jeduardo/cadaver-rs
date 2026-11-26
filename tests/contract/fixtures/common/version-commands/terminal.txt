@@ -1,0 +1,55 @@
+open http://127.0.0.1:18080/
+cd collection
+version readme.txt
+checkout readme.txt
+put version-two.txt readme.txt
+checkin readme.txt
+history readme.txt
+checkout readme.txt
+put discarded.txt readme.txt
+uncheckout readme.txt
+label readme.txt set release-1
+label readme.txt add stable
+label readme.txt remove stable
+history readme.txt
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> cd collection
+[?2004l[?2004hdav:/collection/> version readme.txt
+[?2004lVersioning `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> checkout readme.txt
+[?2004lChecking out `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> put version-two.txt readme.txt
+[?2004lUploading version-two.txt to `/collection/readme.txt':
+ succeeded.
+[?2004hdav:/collection/> checkin readme.txt
+[?2004lChecking in `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> history readme.txt
+[?2004lVersion history of `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> checkout readme.txt
+[?2004lChecking out `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> put discarded.txt readme.txt
+[?2004lUploading discarded.txt to `/collection/readme.txt':
+ succeeded.
+[?2004hdav:/collection/> uncheckout readme.txt
+[?2004lCancelling check out of `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> label readme.txt set release-1
+[?2004lLabelling `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> label readme.txt add stable
+[?2004lLabelling `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> label readme.txt remove stable
+[?2004lLabelling `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> history readme.txt
+[?2004lVersion history of `/collection/readme.txt/': failed:
+404 Not Found
+[?2004hdav:/collection/> quit
+[?2004lConnection to `127.0.0.1' closed.

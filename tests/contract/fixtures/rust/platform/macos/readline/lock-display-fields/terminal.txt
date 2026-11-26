@@ -1,0 +1,9 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026ldiscover collection/readme.txt[?2004l
+Discovering locks on `collection/readme.txt':
+Lock token <opaquelocktoken:contract>:
+  Depth infinity on `http://127.0.0.1:18080/collection/readme.txt'
+  Scope: shared  Type: write  Timeout: 30 seconds
+  Owner: owner@example.test
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

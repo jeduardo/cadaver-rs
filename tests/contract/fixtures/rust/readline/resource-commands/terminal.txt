@@ -1,0 +1,39 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lls[?2004l
+Listing collection `/': succeeded.
+Coll:   collection                             0  Jan  1  2019
+        delete-target.txt                     10  Jan  1  2019
+        name with space                       15  Jan  1  2019
+        readme.txt                            15  Jan  1  2019
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpwd[?2004l
+Current collection is `http://127.0.0.1:18080/collection/'.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lls[?2004l
+Listing collection `/collection/': succeeded.
+        delete-target.txt                     10  Jan  1  2019
+        name with space                       15  Jan  1  2019
+        readme.txt                            15  Jan  1  2019
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmkcol canonical-made[?2004l
+Creating `canonical-made': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lrmcol canonical-made[?2004l
+Deleting collection `/collection/canonical-made/': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmkdir made[?2004l
+Creating `made': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcopy readme.txt canonical-copy.txt[?2004l
+Copying `/collection/readme.txt' to `/collection/canonical-copy.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmove canonical-copy.txt canonical-moved.txt[?2004l
+Moving `/collection/canonical-copy.txt' to `/collection/canonical-moved.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026ldelete delete-target.txt[?2004l
+Deleting `/collection/delete-target.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcp readme.txt copied.txt[?2004l
+Copying `/collection/readme.txt' to `/collection/copied.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmv copied.txt moved.txt[?2004l
+Moving `/collection/copied.txt' to `/collection/moved.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lrm moved.txt[?2004l
+Deleting `/collection/moved.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcp readme.txt preserved.txt[?2004l
+Copying `/collection/readme.txt' to `/collection/preserved.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lrename readme.txt renamed.txt[?2004l
+Renaming `/collection/readme.txt' to `/collection/renamed.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

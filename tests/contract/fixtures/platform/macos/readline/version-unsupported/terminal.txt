@@ -1,0 +1,22 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> version readme.txt
+Versioning `/collection/readme.txt/': failed:
+405 Method Not Allowed
+dav:/collection/> checkout readme.txt
+Checking out `/collection/readme.txt/': failed:
+405 Method Not Allowed
+dav:/collection/> checkin readme.txt
+Checking in `/collection/readme.txt/': failed:
+405 Method Not Allowed
+dav:/collection/> uncheckout readme.txt
+Cancelling check out of `/collection/readme.txt/': failed:
+405 Method Not Allowed
+dav:/collection/> history readme.txt
+Version history of `/collection/readme.txt/': failed:
+405 Method Not Allowed
+dav:/collection/> label readme.txt set release-1
+Labelling `/collection/readme.txt/': failed:
+405 Method Not Allowed
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

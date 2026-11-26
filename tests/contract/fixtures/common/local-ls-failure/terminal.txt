@@ -1,0 +1,6 @@
+lls .
+quit
+[?2004hdav:!> lls .
+[?2004lError executing ls: No such file or directory
+[?2004hdav:!> quit
+[?2004l

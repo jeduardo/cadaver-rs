@@ -1,0 +1,6 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lpropget collection/readme.txt missing[?2004l
+Fetching properties for `collection/readme.txt':
+Server did not return result for missing
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

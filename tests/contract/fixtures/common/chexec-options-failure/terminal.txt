@@ -1,0 +1,9 @@
+open http://127.0.0.1:18080/
+chexec + collection/readme.txt
+quit
+[?2004hdav:!> open http://127.0.0.1:18080/
+[?2004l[?2004hdav:/> chexec + collection/readme.txt
+[?2004lSetting isexecutable `collection/readme.txt': failed:
+503 Service Unavailable
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

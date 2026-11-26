@@ -1,0 +1,2 @@
+Downloading `collection/readme.txt' to `readme.txt': [.. succeeded.
+Connection to `127.0.0.1' closed.

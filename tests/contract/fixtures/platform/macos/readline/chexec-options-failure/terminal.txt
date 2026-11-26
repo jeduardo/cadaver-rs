@@ -1,0 +1,6 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> chexec + collection/readme.txt
+Setting isexecutable `collection/readme.txt': failed:
+503 Service Unavailable
+dav:/> quit
+Connection to `127.0.0.1' closed.

@@ -109,17 +109,17 @@ only present inside the submodule. The contract test helper remains at root.
 - Build copy: `output_dir / "source"`, with `.git` entries excluded.
 - Build outputs: one C binary for each of `readline` and `no-readline`.
 
-- [ ] Add tests that source preparation copies the submodule, applies the
+- [x] Add tests that source preparation copies the submodule, applies the
   readline patch, and runs `autogen.sh` when `configure` is missing. Keep an
   integration test for the two C binary paths.
-- [ ] Run the focused test and verify it fails while the builder still uses the
+- [x] Run the focused test and verify it fails while the builder still uses the
   missing root `configure` file.
-- [ ] Copy `upstream/cadaver` to `output_dir/source`, excluding `.git`, and
+- [x] Copy `upstream/cadaver` to `output_dir/source`, excluding `.git`, and
   apply `readline-profile.patch` to the copy.
-- [ ] Run the copied source's `autogen.sh` if `configure` is absent.
-- [ ] Configure and build both profiles from the copy in separate output
+- [x] Run the copied source's `autogen.sh` if `configure` is absent.
+- [x] Configure and build both profiles from the copy in separate output
   directories. Keep the C binary name `cadaver`.
-- [ ] Remove the root `m4/readline.m4` copy after the build succeeds.
+- [x] Remove the root `m4/readline.m4` copy after the build succeeds.
 
 **Verification:**
 
@@ -130,7 +130,7 @@ python3 -m unittest discover -s tests/contract -p 'test_build_profiles.py' -v
 Expected: both C profiles build from a patched temporary copy of
 `upstream/cadaver`, and their configuration files report the expected readline
 setting. The submodule checkout remains clean.
-- [ ] Commit as `build: build C contract profiles from submodule`.
+- [x] Commit as `build: build C contract profiles from submodule`.
 
 ### Task 3: Rename the Rust package and map C-specific identity
 
@@ -147,18 +147,18 @@ setting. The submodule checkout remains clean.
 - Rust crate identifier: `cadaver_rs`.
 - C executable and C fixtures retain their upstream identity.
 
-- [ ] Add tests for the Rust executable name, help identity, error prefixes,
+- [x] Add tests for the Rust executable name, help identity, error prefixes,
   version output, and absence of the Neon version line.
-- [ ] Run the focused Rust CLI tests and verify the expected identity checks
+- [x] Run the focused Rust CLI tests and verify the expected identity checks
   fail against the current `cadaver` output.
-- [ ] Rename the Cargo package, update crate imports and
+- [x] Rename the Cargo package, update crate imports and
   `CARGO_BIN_EXE_cadaver-rs` references, and update user-facing Rust messages.
-- [ ] Remove the C library version line from Rust output. Keep the existing
+- [x] Remove the C library version line from Rust output. Keep the existing
   project version unless a test or manifest requirement says otherwise.
-- [ ] Keep `.cadaverrc`, `.cadaver-locks`, and the namespace unchanged.
-- [ ] Write `docs/cli-identity-map.md` with the old C string, its source, its
+- [x] Keep `.cadaverrc`, `.cadaver-locks`, and the namespace unchanged.
+- [x] Write `docs/cli-identity-map.md` with the old C string, its source, its
   Rust replacement or compatibility treatment, and the tests that cover it.
-- [ ] Update only Rust-specific expected output. Leave C fixtures unchanged.
+- [x] Update only Rust-specific expected output. Leave C fixtures unchanged.
 
 **Verification:**
 
@@ -171,7 +171,7 @@ cargo test --locked --no-default-features
 Expected: the binary is named `cadaver-rs`; Rust help, errors, and version
 output use the new identity and do not show Neon. Existing config and namespace
 compatibility tests still pass.
-- [ ] Commit as `feat: identify the Rust client as cadaver-rs`.
+- [x] Commit as `feat: identify the Rust client as cadaver-rs`.
 
 ### Task 4: Run the shared contract suite against C and Rust
 

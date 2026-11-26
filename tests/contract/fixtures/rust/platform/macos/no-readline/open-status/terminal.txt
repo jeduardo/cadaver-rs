@@ -1,0 +1,4 @@
+open http://localhost:18080/
+quit
+dav:!> Looking up hostname... Connecting to server... connected.
+dav:/> Connection to `localhost' closed.

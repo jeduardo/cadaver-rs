@@ -1,0 +1,9 @@
+dav:!> open http://127.0.0.1:18080/
+dav:/> cd collection
+dav:/collection/> rmcol .
+Deleting collection `/collection/': succeeded.
+dav:/collection/> search getcontentlength < 100
+Using query: getcontentlength < 100 ,  failed:
+404 Not Found
+dav:/collection/> quit
+Connection to `127.0.0.1' closed.

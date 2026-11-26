@@ -1,0 +1,6 @@
+lls .
+quit
+[?2004hdav:!> lls .
+[?2004lError forking ls: Resource temporarily unavailable
+[?2004hdav:!> quit
+[?2004l

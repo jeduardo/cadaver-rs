@@ -1,0 +1,27 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lshowlocks[?2004l
+No owned locks.
+[?2004h[?2026h[Kdav:/> [7C[?2026ldiscover collection/readme.txt[?2004l
+Discovering locks on `collection/readme.txt':
+Lock token <opaquelocktoken:seed>:
+  Depth 0 on `http://127.0.0.1:18080/collection/readme.txt'
+  Scope: shared  Type: write  Timeout: 300 seconds
+  Owner: mailto:seed@example.test
+[?2004h[?2026h[Kdav:/> [7C[?2026lshowlocks[?2004l
+No owned locks.
+[?2004h[?2026h[Kdav:/> [7C[?2026lsteal collection/readme.txt[?2004l
+Stealing locks on `collection/readme.txt':
+http://127.0.0.1:18080/collection/readme.txt: <opaquelocktoken:seed>
+[?2004h[?2026h[Kdav:/> [7C[?2026lshowlocks[?2004l
+Lock token <opaquelocktoken:seed>:
+  Depth 0 on `http://127.0.0.1:18080/collection/readme.txt'
+  Scope: shared  Type: write  Timeout: 300 seconds
+  Owner: mailto:seed@example.test
+[?2004h[?2026h[Kdav:/> [7C[?2026lunlock collection/readme.txt[?2004l
+Unlocking `collection/readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026ldiscover collection/readme.txt[?2004l
+Discovering locks on `collection/readme.txt': no locks found.
+[?2004h[?2026h[Kdav:/> [7C[?2026lshowlocks[?2004l
+No owned locks.
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.
