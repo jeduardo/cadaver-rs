@@ -18,11 +18,17 @@ from harness import CADAVER_PROMPT_MARKER, run_program
 from webdav_server import WebDAVServer
 
 WORKSPACE = Path("/tmp/cadaver-contract")
-CONTRACT_DIR = Path(__file__).resolve().parent
+CONTRACT_DIR = Path(
+    os.environ.get("CADAVER_CONTRACT_DIR")
+    or Path(__file__).resolve().parent
+)
 FIXTURES = CONTRACT_DIR / "fixtures"
 FIXTURE_SERVER_URL = b"http://127.0.0.1:18080/"
 TLS_FIXTURE_SERVER_URL = b"https://127.0.0.1:18080/"
-CONTRACT_PATH_PREFIX = b"/work/tests/contract"
+CONTRACT_PATH_INPUT_PREFIX = b"/work/tests/contract"
+CONTRACT_PATH_PREFIX = os.fsencode(
+    os.environ.get("CADAVER_CONTRACT_PATH_PREFIX", "/work/tests/contract")
+)
 PTY_PROMPT_PATTERN = rb"dav:[^\r\n]*(?:> |\? )"
 _EDIT_TEMP_LIBRARY = None
 
@@ -105,10 +111,10 @@ def readline_key_steps(input_steps, preserve_external_prompts=False):
 def replace_contract_path(value):
     if isinstance(value, bytes):
         return value.replace(
-            CONTRACT_PATH_PREFIX, os.fsencode(CONTRACT_DIR)
+            CONTRACT_PATH_INPUT_PREFIX, os.fsencode(CONTRACT_DIR)
         )
     return value.replace(
-        CONTRACT_PATH_PREFIX.decode(), str(CONTRACT_DIR)
+        CONTRACT_PATH_INPUT_PREFIX.decode(), str(CONTRACT_DIR)
     )
 
 
