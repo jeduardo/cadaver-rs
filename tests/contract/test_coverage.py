@@ -20,7 +20,7 @@ arguments = sys.argv[1:]
 log_path = Path(os.environ["FAKE_TOOL_LOG"])
 with log_path.open("a") as log:
     log.write(json.dumps([name, *arguments]) + "\\n")
-if os.environ.get("FAIL_TOOL") == name:
+if os.environ.get("FAIL_TOOL") in (name, name + ":" + arguments[0]):
     raise SystemExit(7)
 if name == "llvm-profdata":
     input_path = next(
@@ -36,6 +36,8 @@ if name == "llvm-profdata":
     Path(output_path).write_text(Path(input_path).read_text())
 elif arguments[0] == "report":
     print("coverage report")
+elif arguments[0] == "export":
+    print("TN:")
 elif arguments[0] == "show":
     output_dir = next(
         item.split("=", 1)[1]
@@ -128,6 +130,7 @@ class CoverageMergeTests(unittest.TestCase):
             [
                 ("llvm-profdata", "merge"),
                 ("llvm-cov", "report"),
+                ("llvm-cov", "export"),
                 ("llvm-cov", "show"),
             ],
         )
@@ -137,6 +140,30 @@ class CoverageMergeTests(unittest.TestCase):
             for call in calls[1:]
             for argument in call
         ))
+
+    def test_writes_lcov_for_merged_profile(self):
+        result = self.run_merge()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lcov_path = self.output / "lcov.info"
+        self.assertTrue(lcov_path.is_file())
+        self.assertEqual(lcov_path.read_text(), "TN:\n")
+        self.assertTrue(any(
+            call[:5] == [
+                "llvm-cov",
+                "export",
+                "--format=lcov",
+                str(self.binary),
+                "--instr-profile=" + str(self.output / "merged.profdata"),
+            ]
+            for call in self.tool_calls()
+        ))
+
+    def test_llvm_cov_export_failure_does_not_leave_lcov(self):
+        result = self.run_merge(fail_tool="llvm-cov:export")
+
+        self.assertEqual(result.returncode, 7)
+        self.assertFalse((self.output / "lcov.info").exists())
 
     def test_empty_profile_directories_fail_before_running_llvm(self):
         empty_dir = self.root / "empty profiles"

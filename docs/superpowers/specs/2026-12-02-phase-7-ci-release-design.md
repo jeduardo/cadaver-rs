@@ -11,8 +11,8 @@ should be versioned with release-please and include usable binary archives.
 - The repository contains one Rust binary package, currently version
   `0.28.0`, matching the upstream C project. It has no Rust release tags.
 - `make test` tests the readline and no-readline builds.
-- `make test-contract` runs the Rust contract matrix. Python contract helper
-  tests run with `python3 -m unittest discover -s tests/contract -v`.
+- `make test-contract` runs the Rust contract matrix. The Python helper suite
+  includes a separate C profile build test in `test_build_profiles.py`.
 - `make test-full` gathers unit and contract coverage for both readline modes.
   The coverage helper currently writes LLVM summaries and HTML reports, but no
   LCOV file for an upload service.
@@ -75,9 +75,10 @@ independent from the C project's version.
 ### CI
 
 A GitHub Actions workflow runs for pull requests and pushes to `main`. Linux
-and macOS jobs run `cargo fmt --check`, Clippy, `make test`, Python contract
-helper tests, and `make test-contract`. The contract tests use Unix PTYs and
-remain out of the Windows scope.
+and macOS jobs run `cargo fmt --check`, Clippy, `make test`, Python helper
+tests, and `make test-contract`. The Python tests exclude
+`test_build_profiles.py`, which configures and builds the C client. The
+contract tests use Unix PTYs and remain out of the Windows scope.
 
 A Linux coverage job installs `cargo-llvm-cov` and the matching LLVM tools,
 then runs `make test-full`. Extend the coverage helper to export LCOV for both
