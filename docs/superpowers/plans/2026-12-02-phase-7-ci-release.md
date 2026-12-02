@@ -192,7 +192,7 @@ release-please, Codecov, Dependabot.
 - Create: `.release-please-config.json`
 - Create: `.release-please-manifest.json`
 - Modify: `.github/workflows/ci.yml`
-- Modify: `Cargo.toml`
+- Modify: `Cargo.toml` and `Cargo.lock`
 - Test: `tests/contract/test_release_config.py`
 
 **Interfaces:**
@@ -210,7 +210,9 @@ release-please, Codecov, Dependabot.
   'test_release_config.py' -v` and confirm it fails before the release-
   please files exist.
 - [ ] Add release-please config and manifest files with the values above.
+- [ ] Add `test_release_config.py` to the CI Python helper loop.
 - [ ] Add `vendored-openssl = ["openssl/vendored"]` to Cargo features.
+- [ ] Run `cargo check --features vendored-openssl` to update `Cargo.lock`.
 - [ ] Run the config test and
   `cargo build --release --locked --features vendored-openssl`.
 - [ ] Add a release-please job to `ci.yml` that runs only on pushes to
@@ -220,7 +222,8 @@ release-please, Codecov, Dependabot.
   release-created flag and tag name as job outputs.
 - [ ] Add a Linux release build for
   `x86_64-unknown-linux-gnu`, and native macOS release builds for
-  `x86_64-apple-darwin` and `aarch64-apple-darwin`. Build with
+  `x86_64-apple-darwin` and `aarch64-apple-darwin`. Use
+  `macos-15-intel` for x86_64 and `macos-15` for arm64. Build with
   `--release --locked --features vendored-openssl`.
 - [ ] Package each target binary with `README.md` and `LICENSE` as a `.tar.gz`
   archive. Upload each archive as a workflow artifact.
@@ -261,8 +264,8 @@ release-please, Codecov, Dependabot.
 - [ ] Run `cargo fmt --check`.
 - [ ] Run `cargo clippy --all-targets --locked -- -D warnings`.
 - [ ] Run `make test`.
-- [ ] Run the Python helper modules listed in Task 3, excluding
-  `test_build_profiles.py`.
+- [ ] Run the Python helper modules listed in Task 3 plus
+  `test_release_config.py`, excluding `test_build_profiles.py`.
 - [ ] Run `make test-contract`.
 - [ ] Run `make test-full` and verify both LCOV files exist and contain
   `TN:` records.

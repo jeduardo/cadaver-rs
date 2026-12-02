@@ -8,6 +8,7 @@ rust-version = "1.100"
 [features]
 default = ["readline"]
 readline = ["dep:rustyline"]
+vendored-openssl = ["openssl/vendored"]
 
 [dependencies.rustyline]
 version = "16.0.0"
