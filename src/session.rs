@@ -1604,7 +1604,7 @@ fn certificate_common_name(name: &openssl::x509::X509NameRef) -> Result<String, 
 
 fn format_certificate_time(value: &str) -> Result<String, SessionError> {
     let input_format = time::format_description::parse_borrowed::<3>(
-        "[month repr:short] [day padding:zero] [hour]:[minute]:[second] [year] GMT",
+        "[month repr:short] [day padding:space] [hour]:[minute]:[second] [year] GMT",
     )
     .map_err(|error| SessionError::Request(error.to_string()))?;
     let output_format = time::format_description::parse_borrowed::<3>(
@@ -2286,6 +2286,16 @@ mod tests {
         assert_eq!(
             result.expect("valid certificate time"),
             "Fri, 13 Nov 2026 13:48:08 GMT"
+        );
+    }
+
+    #[test]
+    fn format_certificate_time_accepts_space_padded_day() {
+        let result = super::format_certificate_time("Nov  3 13:48:08 2026 GMT");
+
+        assert_eq!(
+            result.expect("valid OpenSSL certificate time"),
+            "Tue, 03 Nov 2026 13:48:08 GMT"
         );
     }
 
