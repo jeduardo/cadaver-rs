@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            contract_dir: /work/tests/contract
+            contract_prefix: /work/tests/contract
+          - os: macos-latest
+            contract_dir: /tmp/cadaver-rs-contract/contract
+            contract_prefix: /work/tests/contract
+    env:
+      CADAVER_CONTRACT_DIR: ${{ matrix.contract_dir }}
+      CADAVER_CONTRACT_PATH_PREFIX: ${{ matrix.contract_prefix }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up stable contract path
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo mkdir -p "$(dirname "$CADAVER_CONTRACT_DIR")"
+            sudo ln -s "$GITHUB_WORKSPACE/tests/contract" \
+              "$CADAVER_CONTRACT_DIR"
+          else
+            mkdir -p "$(dirname "$CADAVER_CONTRACT_DIR")"
+            ln -s "$GITHUB_WORKSPACE/tests/contract" \
+              "$CADAVER_CONTRACT_DIR"
+          fi
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal \
+            --component clippy --component rustfmt
+          rustup default stable
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Run Rust tests
+        run: make test
+        env:
+          CONTRACT_OUTPUT_DIR: ${{ runner.temp }}/cadaver-rs-contract
+
+      - name: Run Rust contract tests
+        run: make test-contract
+        env:
+          CONTRACT_OUTPUT_DIR: ${{ runner.temp }}/cadaver-rs-contract
+
+      - name: Run Python helper tests
+        run: |
+          set -e
+          for suite in test_contract.py test_coverage.py test_harness.py \
+              test_run_matrix.py test_webdav_server.py; do
+            python3 -m unittest discover -s tests/contract -p "$suite" -v
+          done
+
+  coverage:
+    runs-on: ubuntu-latest
+    env:
+      CADAVER_CONTRACT_DIR: /work/tests/contract
+      CADAVER_CONTRACT_PATH_PREFIX: /work/tests/contract
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up stable contract path
+        run: |
+          sudo mkdir -p /work/tests
+          sudo ln -s "$GITHUB_WORKSPACE/tests/contract" \
+            "$CADAVER_CONTRACT_DIR"
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal \
+            --component llvm-tools-preview
+          rustup default stable
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install cargo-llvm-cov
+        run: cargo install --locked cargo-llvm-cov
+
+      - name: Run Rust coverage
+        run: make test-full
+        env:
+          CONTRACT_OUTPUT_DIR: ${{ runner.temp }}/cadaver-rs-contract
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          directory: ${{ runner.temp }}/cadaver-rs-contract/coverage/merged
+          files: |
+            readline/lcov.info
+            no-readline/lcov.info
+          fail_ci_if_error: false

@@ -9,16 +9,16 @@ Response status-code 200, headers:
 • content-length: 15
 • accept-ranges: bytes
 • server: BaseHTTP/0.6 Python/3.11.2
-[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset pager /Users/jeduardo/src/github.com/jeduardo/cadaver-rs/[?2026h[Kdav:/collection/> set pager /Users/jeduardo/src/github.com/jeduardo/cadaver-rs/t
-[?2026lests/contract/helpers/fake-pager.py[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset pager /work/tests/contract/helpers/fake-page[?2026h[Kdav:/collection/> set pager /work/tests/contract/helpers/fake-pager
+[?2026l.py[?2004l
 [?2004h[?2026h[Kdav:/collection/> [18C[?2026lless readme.txt[?2004l
 Displaying `readme.txt':
 Hello, WebDAV!
 [?2004h[?2026h[Kdav:/collection/> [18C[?2026lmore readme.txt[?2004l
 Displaying `readme.txt':
 Hello, WebDAV!
-[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset editor /Users/jeduardo/src/github.com/jeduardo/cadaver-rs[?2026h[Kdav:/collection/> set editor /Users/jeduardo/src/github.com/jeduardo/cadaver-rs/
-[?2026ltests/contract/helpers/fake-editor.py[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset editor /work/tests/contract/helpers/fake-edi[?2026h[Kdav:/collection/> set editor /work/tests/contract/helpers/fake-edit
+[?2026lor.py[?2004l
 [?2004h[?2026h[Kdav:/collection/> [18C[?2026ledit readme.txt[?2004l
 Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
  succeeded.

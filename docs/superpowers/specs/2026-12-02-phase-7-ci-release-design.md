@@ -41,7 +41,8 @@ should be versioned with release-please and include usable binary archives.
 - Windows CI or release archives in this pass.
 - Publishing the package to crates.io, installers, package-manager formulas,
   release signing, or changes to the C submodule or C source.
-- Changing the existing test contracts or fixtures as part of CI setup.
+- Changing test behavior or C fixtures. Rust macOS fixtures may be updated
+  for the stable contract path alias required by CI.
 
 ## Approaches considered
 
@@ -76,9 +77,12 @@ independent from the C project's version.
 
 A GitHub Actions workflow runs for pull requests and pushes to `main`. Linux
 and macOS jobs run `cargo fmt --check`, Clippy, `make test`, Python helper
-tests, and `make test-contract`. The Python tests exclude
-`test_build_profiles.py`, which configures and builds the C client. The
-contract tests use Unix PTYs and remain out of the Windows scope.
+tests, and the Rust-only `make test-contract` matrix. The Python tests exclude
+`test_build_profiles.py`, which configures and builds the C client. CI gives
+the contract runner a stable path alias for each platform and normalizes both
+to `/work/tests/contract`. Update only the Rust macOS fixtures that depend on
+the alias. The contract tests use Unix PTYs and remain out of the Windows
+scope.
 
 A Linux coverage job installs `cargo-llvm-cov` and the matching LLVM tools,
 then runs `make test-full`. Extend the coverage helper to export LCOV for both

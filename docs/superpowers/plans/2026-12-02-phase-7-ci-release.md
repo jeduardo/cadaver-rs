@@ -134,6 +134,8 @@ release-please, Codecov, Dependabot.
 **Files:**
 - Create: `.github/workflows/ci.yml`
 - Modify: `README.md`
+- Modify: `tests/contract/run.py` and its unit tests
+- Modify: affected Rust macOS contract fixtures
 
 **Interfaces:**
 - The `test` job matrix runs on `ubuntu-latest` and `macos-latest`.
@@ -143,6 +145,15 @@ release-please, Codecov, Dependabot.
 - [ ] Add a `pull_request` trigger and a `push` trigger for `main`.
 - [ ] Add a Linux and macOS test matrix with stable Rust, `rustfmt`, and
   `clippy` components.
+- [ ] Create a stable contract path alias for each runner. Use
+  `/work/tests/contract` on Linux and
+  `/tmp/cadaver-rs-contract/contract` on macOS. Set
+  `CADAVER_CONTRACT_DIR` to that alias and keep
+  `CADAVER_CONTRACT_PATH_PREFIX=/work/tests/contract` on both platforms.
+  Update `run.py` to read these variables.
+- [ ] Update only affected Rust macOS snapshots, using
+  `/work/tests/contract` as the normalized contract path. Do not change C
+  fixtures or run C build tests.
 - [ ] Run these commands in each matrix job:
 
   ```sh
@@ -162,7 +173,8 @@ release-please, Codecov, Dependabot.
   done
   ```
 - [ ] Add a Linux coverage job that installs `cargo-llvm-cov` and
-  `llvm-tools-preview`, then runs `make test-full` with coverage output under
+  `llvm-tools-preview`, creates the `/work/tests/contract` alias, and runs
+  `make test-full` with coverage output under
   `${{ runner.temp }}/cadaver-rs-contract`.
 - [ ] Upload the readline and no-readline LCOV files to Codecov using
   `secrets.CODECOV_TOKEN`. Set the upload step to fail without failing the
@@ -170,7 +182,8 @@ release-please, Codecov, Dependabot.
 - [ ] Set workflow permissions to read-only by default.
 - [ ] Add the `CI` workflow badge for branch `main` to `README.md`.
 - [ ] Validate the workflow with `actionlint .github/workflows/ci.yml`.
-- [ ] Run the CI commands locally on the available macOS host.
+- [ ] Run the CI commands locally on the available macOS host with the
+  stable macOS contract path alias.
 - [ ] Commit the workflow and README badge.
 
 ### Task 4: Add release-please and draft binary releases

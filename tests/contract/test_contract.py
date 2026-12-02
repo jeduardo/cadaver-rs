@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 import sys
 from dataclasses import replace
 import tempfile
@@ -122,6 +123,33 @@ class ContractTests(unittest.TestCase):
 
         with patch("run.CONTRACT_DIR", contract_dir):
             compare_result(case, result, fixture)
+
+    def test_contract_path_alias_uses_configured_paths(self):
+        contract_dir = self.root / "contract alias"
+        path_prefix = self.root / "contract fixture alias"
+        environment = os.environ.copy()
+        environment.update({
+            "CADAVER_CONTRACT_DIR": str(contract_dir),
+            "CADAVER_CONTRACT_PATH_PREFIX": str(path_prefix),
+            "PYTHONPATH": str(Path(__file__).resolve().parent),
+        })
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import run; print(run.CONTRACT_DIR); "
+                "print(run.CONTRACT_PATH_PREFIX.decode())",
+            ],
+            capture_output=True,
+            text=True,
+            env=environment,
+            check=True,
+        )
+
+        self.assertEqual(
+            result.stdout,
+            f"{contract_dir}\n{path_prefix}\n",
+        )
 
     def test_rust_edit_temp_paths_normalize_to_the_c_fixture(self):
         fixture = self.root / "rust-edit-temp-case"
@@ -1127,7 +1155,7 @@ class ContractTests(unittest.TestCase):
             with patch.object(runner, "compare_result"):
                 run_case(self.root / "unused", case, self.root, "readline")
 
-        contract_root = Path(__file__).resolve().parent
+        contract_root = runner.CONTRACT_DIR
         expected = str(contract_root / "helpers" / "fake-editor.py")
         self.assertIn(os.fsencode(expected), captured["input_bytes"])
         self.assertEqual(captured["environment"]["EDITOR"], expected)

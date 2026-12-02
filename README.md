@@ -1,5 +1,12 @@
 # cadaver-rs
 
+[![CI][ci-badge]][ci-workflow]
+
+[ci-badge]:
+  https://github.com/jeduardo/cadaver-rs/actions/workflows/ci.yml/badge.svg
+[ci-workflow]:
+  https://github.com/jeduardo/cadaver-rs/actions/workflows/ci.yml
+
 `cadaver-rs` is a Rust command-line client for WebDAV. It is a port of
 Cadaver 0.28.0. This repository keeps its source separate from the original C
 project. The pinned C source in
