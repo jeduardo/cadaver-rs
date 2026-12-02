@@ -1,7 +1,8 @@
 # cadaver-rs
 
-`cadaver-rs` is a Rust command-line client for WebDAV. This repository keeps
-its source separate from the original C project. The pinned C source in
+`cadaver-rs` is a Rust command-line client for WebDAV. It is a port of
+Cadaver 0.28.0. This repository keeps its source separate from the original C
+project. The pinned C source in
 `upstream/cadaver` is used by the contract test matrix to compare both clients.
 
 The port is contract-led and source-informed. Contract tests define the
