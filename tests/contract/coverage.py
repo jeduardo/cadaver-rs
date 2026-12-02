@@ -55,6 +55,23 @@ def merge_profiles(args):
         report = subprocess.run(
             commands[1], check=True, capture_output=True, text=True
         )
+        lcov_path = args.output_dir / "lcov.info"
+        if lcov_path.exists():
+            lcov_path.unlink()
+        lcov_report = subprocess.run(
+            [
+                str(args.llvm_cov),
+                "export",
+                "--format=lcov",
+                str(args.binary),
+                "--instr-profile=" + str(merged_profile),
+                "--include-filename-regex=" + source_regex,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        lcov_path.write_text(lcov_report.stdout)
         summary_path.write_text(report.stdout)
         html_dir.mkdir(parents=True, exist_ok=True)
         subprocess.run(

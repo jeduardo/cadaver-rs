@@ -117,7 +117,16 @@ release-please, Codecov, Dependabot.
   merge command returns nonzero and does not leave a usable partial LCOV file.
 - [ ] Run `python3 -m unittest discover -s tests/contract -p
   'test_coverage.py' -v`.
-- [ ] Run `python3 -m unittest discover -s tests/contract -v`.
+- [ ] Run Python helper tests except the C-only build profile module:
+
+  ```sh
+  set -e
+  for suite in test_contract.py test_coverage.py test_harness.py \
+      test_run_matrix.py test_webdav_server.py; do
+    python3 -m unittest discover -s tests/contract -p "$suite" -v
+  done
+  ```
+
 - [ ] Commit the coverage helper and tests.
 
 ### Task 3: Add Linux and macOS CI with Codecov
@@ -140,8 +149,17 @@ release-please, Codecov, Dependabot.
   cargo fmt --check
   cargo clippy --all-targets --locked -- -D warnings
   make test
-  python3 -m unittest discover -s tests/contract -v
   make test-contract
+  ```
+- [ ] Run the Python helper modules except `test_build_profiles.py`, which
+  builds the C client:
+
+  ```sh
+  set -e
+  for suite in test_contract.py test_coverage.py test_harness.py \
+      test_run_matrix.py test_webdav_server.py; do
+    python3 -m unittest discover -s tests/contract -p "$suite" -v
+  done
   ```
 - [ ] Add a Linux coverage job that installs `cargo-llvm-cov` and
   `llvm-tools-preview`, then runs `make test-full` with coverage output under
@@ -230,7 +248,8 @@ release-please, Codecov, Dependabot.
 - [ ] Run `cargo fmt --check`.
 - [ ] Run `cargo clippy --all-targets --locked -- -D warnings`.
 - [ ] Run `make test`.
-- [ ] Run `python3 -m unittest discover -s tests/contract -v`.
+- [ ] Run the Python helper modules listed in Task 3, excluding
+  `test_build_profiles.py`.
 - [ ] Run `make test-contract`.
 - [ ] Run `make test-full` and verify both LCOV files exist and contain
   `TN:` records.
