@@ -268,7 +268,7 @@ release-please, Codecov, Dependabot.
   `test_release_config.py`, excluding `test_build_profiles.py`.
 - [ ] Run `make test-contract`.
 - [ ] Run `make test-full` and verify both LCOV files exist and contain
-  `TN:` records.
+  `SF:` source records.
 - [ ] Run `actionlint .github/workflows/ci.yml`.
 - [ ] Run `git diff --check` and confirm no C source or
   `upstream/cadaver` files changed.
