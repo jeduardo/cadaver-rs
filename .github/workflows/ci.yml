@@ -79,7 +79,12 @@ jobs:
           done
 
   coverage:
-    runs-on: ubuntu-latest
+    name: Coverage (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     env:
       CADAVER_CONTRACT_DIR: /work/tests/contract
       CADAVER_CONTRACT_PATH_PREFIX: /work/tests/contract
@@ -117,6 +122,7 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           directory: ${{ runner.temp }}/cadaver-rs-contract/coverage/merged
+          flags: ${{ matrix.os }}
           files: |
             readline/lcov.info
             no-readline/lcov.info
