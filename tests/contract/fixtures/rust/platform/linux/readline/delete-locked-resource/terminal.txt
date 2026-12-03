@@ -1,0 +1,12 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lput lock-target.txt collection/lock-target.txt[?2004l
+Uploading lock-target.txt to `/collection/lock-target.txt':
+Progress: [                              ]   0.0% of 22 bytesProgress: [=============================>] 100.0% of 22 bytes succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026llock collection/lock-target.txt[?2004l
+Locking `collection/lock-target.txt': succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026ldelete collection/lock-target.txt[?2004l
+Deleting `/collection/lock-target.txt': succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026lshowlocks[?2004l
+No owned locks.
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

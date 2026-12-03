@@ -1,0 +1,17 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026llock collection/readme.txt[?2004l
+Locking `collection/readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026ledit collection/readme.txt[?2004l
+Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
+ succeeded.
+edit: Running editor: `/bin/true /tmp/cadaver-edit-XXXXXX.txt'...
+edit: No changes were made.
+[?2004h[?2026h[Kdav:/> [7C[?2026lshowlocks[?2004l
+Lock token <opaquelocktoken:1>:
+  Depth 0 on `http://127.0.0.1:18080/collection/readme.txt'
+  Scope: exclusive  Type: write  Timeout: infinite
+  Owner: (none)
+[?2004h[?2026h[Kdav:/> [7C[?2026lunlock collection/readme.txt[?2004l
+Unlocking `collection/readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

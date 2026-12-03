@@ -313,6 +313,64 @@ class ContractTests(unittest.TestCase):
                 rust_platform,
             )
 
+    def test_linux_rust_fixture_precedes_rust_profile(self):
+        from unittest.mock import patch
+
+        rust_profile = self.root / "rust" / "readline" / "sample"
+        rust_profile.mkdir(parents=True)
+        linux_platform = (
+            self.root / "rust" / "platform" / "linux" / "readline"
+            / "sample"
+        )
+        linux_platform.mkdir(parents=True)
+
+        with patch("run.sys.platform", "linux"):
+            self.assertEqual(
+                fixture_directory(
+                    self.root, "readline", "sample", implementation="rust"
+                ),
+                linux_platform,
+            )
+
+    def test_linux_rust_fixture_update_is_platform_scoped(self):
+        from unittest.mock import patch
+        from run import update_fixture_for_target
+
+        rust_profile = self.root / "rust" / "no-readline" / "sample"
+        rust_profile.mkdir(parents=True)
+        (rust_profile / "status.txt").write_bytes(b"0\n")
+        (rust_profile / "stdout.txt").write_bytes(b"Rust profile\n")
+        (rust_profile / "stderr.txt").write_bytes(b"")
+        linux_output = {
+            "status.txt": b"0\n",
+            "stdout.txt": b"Rust Linux\n",
+            "stderr.txt": b"",
+        }
+        platform = (
+            self.root / "rust" / "platform" / "linux" / "no-readline"
+            / "sample"
+        )
+
+        with patch("run.sys.platform", "linux"):
+            destination = update_fixture_for_target(
+                self.root, "rust", "no-readline", "sample", linux_output,
+                platform_specific=True,
+            )
+            self.assertEqual(
+                fixture_directory(
+                    self.root, "no-readline", "sample", implementation="rust"
+                ),
+                platform,
+            )
+
+        self.assertEqual(destination, platform)
+        self.assertEqual(
+            (rust_profile / "stdout.txt").read_bytes(), b"Rust profile\n"
+        )
+        self.assertEqual(
+            (self.common / "stdout.txt").read_bytes(), b"hello\n"
+        )
+
     def test_macos_rust_fixture_update_is_platform_scoped(self):
         from inspect import signature
         from unittest.mock import patch

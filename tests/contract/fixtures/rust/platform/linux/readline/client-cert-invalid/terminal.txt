@@ -1,0 +1,6 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lset client-cert /not/a/client/certificate.pem[?2004l
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen https://127.0.0.1:18080/[?2004l
+Could not load client certificate from `/not/a/client/certificate.pem'.
+Could not open collection:
+SSL handshake failed: SSL error: wrong version number
+[?2004h[?2026h[Kdav:!> [7C[?2026lquit[?2004l

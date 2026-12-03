@@ -1,0 +1,16 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lset client-cert /work/tests/contract/fixtures/tls/client-encrypted.p12[?2004l
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen https://127.0.0.1:18080/[?2004l
+Client certificate `Contract Client' is encrypted.
+Decryption password: Password incorrect, try again.
+Decryption password: Using client certificate.
+Connecting to server... connected.
+[?2004h[?2026h[KWARNING: Untrusted server certificate presented for `wrong.example.test':
+Server certificate SHA-256 digest: d5:89:37:28:99:4b:0d:7d:5c:48:95:29:f1:05:4d:1f:e5:7a:c6:5c:62:d5:f8:9e:c9:2e:25:e5:76:8c:7b:c8
+Certificate was issued to hostname `wrong.example.test' rather than `127.0.0.1'
+This connection could have been intercepted.
+Issued to: wrong.example.test
+Issued by: wrong.example.test
+Certificate is valid from Fri, 13 Nov 2026 13:48:08 GMT to Mon, 10 Nov 2036 13:48:08 GMT
+Do you wish to accept the certificate? (y/n) [45C[?2026ly[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

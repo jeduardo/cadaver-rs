@@ -1,0 +1,19 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lecho collection/readme.txt/*[?2004l
+[Matching... Error on collection/readme.txt: No such file or directory
+ no matches.]
+collection/readme.txt/* 
+[?2004h[?2026h[Kdav:/> [7C[?2026lecho collection/readme.txt*/[?2004l
+[Matching... no matches.]
+collection/readme.txt*/ 
+[?2004h[?2026h[Kdav:/> [7C[?2026lecho collection/readme.txt*/*[?2004l
+[Matching... no matches.]
+collection/readme.txt*/* 
+[?2004h[?2026h[Kdav:/> [7C[?2026lecho collection/*.txt/child[?2004l
+[Matching... no matches.]
+collection/*.txt/child 
+[?2004h[?2026h[Kdav:/> [7C[?2026lecho collection/r*/[?2004l
+[Matching... no matches.]
+collection/r*/ 
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

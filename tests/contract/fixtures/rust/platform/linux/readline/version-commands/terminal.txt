@@ -1,0 +1,39 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lversion readme.txt[?2004l
+Versioning `/collection/readme.txt/': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcheckout readme.txt[?2004l
+Checking out `/collection/readme.txt/': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lls .[?2004l
+Listing collection `/collection/': succeeded.
+      < readme.txt                            15  Jan  1  2019
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lput version-two.txt readme.txt[?2004l
+Uploading version-two.txt to `/collection/readme.txt':
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcheckin readme.txt[?2004l
+Checking in `/collection/readme.txt/': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lhistory readme.txt[?2004l
+Version history of `/collection/readme.txt/': 2 versions in history:
+/collection/readme.txt?version=2                 20  Jan  1  2019 <2>
+/collection/readme.txt?version=1                 15  Jan  1  2019 <1>
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcheckout readme.txt[?2004l
+Checking out `/collection/readme.txt/': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lput discarded.txt readme.txt[?2004l
+Uploading discarded.txt to `/collection/readme.txt':
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026luncheckout readme.txt[?2004l
+Cancelling check out of `/collection/readme.txt/': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026llabel readme.txt set release-1[?2004l
+Labelling `/collection/readme.txt/': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026llabel readme.txt add stable[?2004l
+Labelling `/collection/readme.txt/': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026llabel readme.txt remove stable[?2004l
+Labelling `/collection/readme.txt/': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026llabel readme.txt invalid ignored[?2004l
+Invalid action `invalid' given.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lhistory readme.txt[?2004l
+Version history of `/collection/readme.txt/': 2 versions in history:
+/collection/readme.txt?version=2                 20  Jan  1  2019 <2>
+/collection/readme.txt?version=1                 15  Jan  1  2019 <1>
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

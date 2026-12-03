@@ -1,0 +1,10 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lpropget collection/readme.txt[?2004l
+Fetching properties for `collection/readme.txt':
+• DAV:resourcetype = 
+• DAV:getcontentlength = 15
+• DAV:getlastmodified = Tue, 01 Jan 2019 00:00:00 GMT
+• DAV:lockdiscovery = 
+-- failed for urn:examplebroken: Forbidden
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

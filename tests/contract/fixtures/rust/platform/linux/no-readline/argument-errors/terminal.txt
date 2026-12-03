@@ -1,0 +1,41 @@
+dav:!> open one two
+The `open' command takes at most 1 argument:
+  open URL : Open connection to given URL
+dav:!> close extra
+The `close' command takes no arguments:
+  close : Close current connection
+dav:!> set
+Options:
+        tolerant: off
+       overwrite: on
+       expect100: off
+            utf8: on
+           quiet: on
+       searchall: on
+       keepalive: on
+       lockowner: unset
+       lockstore: /tmp/cadaver-contract/home/.cadaver-locks
+          editor: unset
+     client-cert: unset
+ client-cert-uri: unset
+       namespace: http://webdav.org/cadaver/custom-properties/
+           pager: unset
+           proxy: unset
+      proxy-port: unset
+     systemproxy: off
+     searchorder: unset
+    searchdorder: unset
+           debug: {}
+       lockscope: exclusive
+       lockdepth: infinite
+     searchdepth: infinity
+dav:!> unset
+The `unset' command requires 1 argument:
+  unset [option] [value] : Unsets or clears value from option.
+dav:!> describe
+The `describe' command requires 1 argument:
+  describe option : Describe an option variable
+dav:!> lcd
+dav:!> lls extra
+lls: cannot access 'extra': No such file or directory
+dav:!> quit

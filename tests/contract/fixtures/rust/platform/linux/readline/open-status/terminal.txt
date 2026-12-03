@@ -1,0 +1,4 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://localhost:18080/[?2004l
+Looking up hostname... Connecting to server... connected.
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `localhost' closed.

@@ -1,0 +1,19 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+Authentication required for WebDAV on server `127.0.0.1':
+Username: test
+Password: [?2004h[?2026h[Kdav:/> [7C[?2026llogout[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lmget collection/*.txt[?2004l
+[Matching... Authentication required for WebDAV on server `127.0.0.1':
+Username: wrong
+Password: Retrying: Authentication required for WebDAV on server `127.0.0.1':
+Username: wrong
+Password: Retrying: Error on collection: Permission denied
+ no matches.]
+Downloading `collection/*.txt' to `*.txt': [.] Authentication required for WebDAV on server `127.0.0.1':
+Username: wrong
+Password: Retrying [.
+Authentication required for WebDAV on server `127.0.0.1':
+Username: wrong
+Password: Retrying: authentication failed.
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.
