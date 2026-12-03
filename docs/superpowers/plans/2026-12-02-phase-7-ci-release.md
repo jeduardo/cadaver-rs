@@ -80,18 +80,18 @@ release-please, Codecov, Dependabot.
 - Produces package version `0.1.0` and license identifier
   `GPL-2.0-or-later` for later CI and release jobs.
 
-- [ ] Set the Cargo package version to `0.1.0` and add
+- [x] Set the Cargo package version to `0.1.0` and add
   `license = "GPL-2.0-or-later"`.
-- [ ] Add the GPL version 2 license text to `LICENSE`, consistent with the
+- [x] Add the GPL version 2 license text to `LICENSE`, consistent with the
   source project's version 2 or later grant.
-- [ ] Add a short README note that `cadaver-rs` was ported from Cadaver
+- [x] Add a short README note that `cadaver-rs` was ported from Cadaver
   `0.28.0`.
-- [ ] Run `cargo check` to update the root package entry in `Cargo.lock`.
-- [ ] Run `cargo metadata --locked --no-deps --format-version 1` and verify
+- [x] Run `cargo check` to update the root package entry in `Cargo.lock`.
+- [x] Run `cargo metadata --locked --no-deps --format-version 1` and verify
   that the package reports version `0.1.0` and license
   `GPL-2.0-or-later`.
-- [ ] Run `make test`.
-- [ ] Commit the metadata and license changes.
+- [x] Run `make test`.
+- [x] Commit the metadata and license changes.
 
 ### Task 2: Export LCOV from the existing coverage merge
 
@@ -105,19 +105,19 @@ release-please, Codecov, Dependabot.
 - `make test-full` produces separate LCOV files for `readline` and
   `no-readline` under the configured coverage directory.
 
-- [ ] Add a test that expects the merge command to invoke `llvm-cov export`
+- [x] Add a test that expects the merge command to invoke `llvm-cov export`
   with LCOV format and write its output to `lcov.info`.
-- [ ] Run `python3 -m unittest discover -s tests/contract -p
+- [x] Run `python3 -m unittest discover -s tests/contract -p
   'test_coverage.py' -v` and confirm the new test fails because no LCOV
   export exists.
-- [ ] Add LCOV export to `merge_profiles` in `coverage.py`. Capture the
+- [x] Add LCOV export to `merge_profiles` in `coverage.py`. Capture the
   command's output, write it to `lcov.info`, and return a nonzero status if
   export fails.
-- [ ] Add or update a test for an `llvm-cov` export failure. Confirm the
+- [x] Add or update a test for an `llvm-cov` export failure. Confirm the
   merge command returns nonzero and does not leave a usable partial LCOV file.
-- [ ] Run `python3 -m unittest discover -s tests/contract -p
+- [x] Run `python3 -m unittest discover -s tests/contract -p
   'test_coverage.py' -v`.
-- [ ] Run Python helper tests except the C-only build profile module:
+- [x] Run Python helper tests except the C-only build profile module:
 
   ```sh
   set -e
@@ -127,7 +127,7 @@ release-please, Codecov, Dependabot.
   done
   ```
 
-- [ ] Commit the coverage helper and tests.
+- [x] Commit the coverage helper and tests.
 
 ### Task 3: Add Linux and macOS CI with Codecov
 
@@ -142,19 +142,19 @@ release-please, Codecov, Dependabot.
 - The coverage job uploads the LCOV files created by Task 2.
 - The workflow name is `CI`, used by the README badge and release plan.
 
-- [ ] Add a `pull_request` trigger and a `push` trigger for `main`.
-- [ ] Add a Linux and macOS test matrix with stable Rust, `rustfmt`, and
+- [x] Add a `pull_request` trigger and a `push` trigger for `main`.
+- [x] Add a Linux and macOS test matrix with stable Rust, `rustfmt`, and
   `clippy` components.
-- [ ] Create a stable contract path alias for each runner. Use
+- [x] Create a stable contract path alias for each runner. Use
   `/work/tests/contract` on Linux and
   `/tmp/cadaver-rs-contract/contract` on macOS. Set
   `CADAVER_CONTRACT_DIR` to that alias and keep
   `CADAVER_CONTRACT_PATH_PREFIX=/work/tests/contract` on both platforms.
   Update `run.py` to read these variables.
-- [ ] Update only affected Rust macOS snapshots, using
+- [x] Update only affected Rust macOS snapshots, using
   `/work/tests/contract` as the normalized contract path. Do not change C
   fixtures or run C build tests.
-- [ ] Run these commands in each matrix job:
+- [x] Run these commands in each matrix job:
 
   ```sh
   cargo fmt --check
@@ -162,7 +162,7 @@ release-please, Codecov, Dependabot.
   make test
   make test-contract
   ```
-- [ ] Run the Python helper modules except `test_build_profiles.py`, which
+- [x] Run the Python helper modules except `test_build_profiles.py`, which
   builds the C client:
 
   ```sh
@@ -172,19 +172,19 @@ release-please, Codecov, Dependabot.
     python3 -m unittest discover -s tests/contract -p "$suite" -v
   done
   ```
-- [ ] Add a Linux coverage job that installs `cargo-llvm-cov` and
+- [x] Add a Linux coverage job that installs `cargo-llvm-cov` and
   `llvm-tools-preview`, creates the `/work/tests/contract` alias, and runs
   `make test-full` with coverage output under
   `${{ runner.temp }}/cadaver-rs-contract`.
-- [ ] Upload the readline and no-readline LCOV files to Codecov using
+- [x] Upload the readline and no-readline LCOV files to Codecov using
   `secrets.CODECOV_TOKEN`. Set the upload step to fail without failing the
   job, so forks without the secret can still run tests.
-- [ ] Set workflow permissions to read-only by default.
-- [ ] Add the `CI` workflow badge for branch `main` to `README.md`.
-- [ ] Validate the workflow with `actionlint .github/workflows/ci.yml`.
-- [ ] Run the CI commands locally on the available macOS host with the
+- [x] Set workflow permissions to read-only by default.
+- [x] Add the `CI` workflow badge for branch `main` to `README.md`.
+- [x] Validate the workflow with `actionlint .github/workflows/ci.yml`.
+- [x] Run the CI commands locally on the available macOS host with the
   stable macOS contract path alias.
-- [ ] Commit the workflow and README badge.
+- [x] Commit the workflow and README badge.
 
 ### Task 4: Add release-please and draft binary releases
 
@@ -203,43 +203,43 @@ release-please, Codecov, Dependabot.
   jobs.
 - The `vendored-openssl` Cargo feature forwards to `openssl/vendored`.
 
-- [ ] Add `test_release_config.py` to parse both release-please JSON files
+- [x] Add `test_release_config.py` to parse both release-please JSON files
   and check the root package path, Rust release type, draft setting,
   bootstrap SHA, and starting version.
-- [ ] Run `python3 -m unittest discover -s tests/contract -p
+- [x] Run `python3 -m unittest discover -s tests/contract -p
   'test_release_config.py' -v` and confirm it fails before the release-
   please files exist.
-- [ ] Add release-please config and manifest files with the values above.
-- [ ] Add `test_release_config.py` to the CI Python helper loop.
-- [ ] Add `vendored-openssl = ["openssl/vendored"]` to Cargo features.
-- [ ] Run `cargo check --features vendored-openssl` to update `Cargo.lock`.
-- [ ] Run the config test and
+- [x] Add release-please config and manifest files with the values above.
+- [x] Add `test_release_config.py` to the CI Python helper loop.
+- [x] Add `vendored-openssl = ["openssl/vendored"]` to Cargo features.
+- [x] Run `cargo check --features vendored-openssl` to update `Cargo.lock`.
+- [x] Run the config test and
   `cargo build --release --locked --features vendored-openssl`.
-- [ ] Add a release-please job to `ci.yml` that runs only on pushes to
+- [x] Add a release-please job to `ci.yml` that runs only on pushes to
   `main`, depends on the Linux and macOS test jobs, and uses the built-in
   token with `contents`, `issues`, and `pull-requests` write permission.
-- [ ] Configure release-please to create a draft GitHub release. Export its
+- [x] Configure release-please to create a draft GitHub release. Export its
   release-created flag and tag name as job outputs.
-- [ ] Add a Linux release build for
+- [x] Add a Linux release build for
   `x86_64-unknown-linux-gnu`, and native macOS release builds for
   `x86_64-apple-darwin` and `aarch64-apple-darwin`. Use
   `macos-15-intel` for x86_64 and `macos-15` for arm64. Build with
   `--release --locked --features vendored-openssl`.
-- [ ] Package each target binary with `README.md` and `LICENSE` as a `.tar.gz`
+- [x] Package each target binary with `README.md` and `LICENSE` as a `.tar.gz`
   archive. Upload each archive as a workflow artifact.
-- [ ] Add a final release job that waits for all target builds, downloads the
+- [x] Add a final release job that waits for all target builds, downloads the
   archives, creates `SHA256SUMS.txt`, checks each archive with `tar -tzf`,
   verifies checksums with `sha256sum -c`, uploads the files to the draft, and
   publishes the release.
-- [ ] Make release build and publish jobs conditional on
+- [x] Make release build and publish jobs conditional on
   `release_created == 'true'`. Use `--clobber` for asset uploads so failed
   uploads can be retried. Do not publish if any target build or upload fails.
-- [ ] Use least-privilege permissions on release jobs and validate the
+- [x] Use least-privilege permissions on release jobs and validate the
   workflow with `actionlint .github/workflows/ci.yml`.
-- [ ] Run `cargo fmt --check`,
+- [x] Run `cargo fmt --check`,
   `cargo clippy --all-targets --locked -- -D warnings`, and
   `make test`.
-- [ ] Commit the release config and workflow changes.
+- [x] Commit the release config and workflow changes.
 
 ### Task 5: Add weekly Dependabot updates
 
@@ -250,27 +250,27 @@ release-please, Codecov, Dependabot.
 - Dependabot checks Cargo and GitHub Actions in the repository root once a
   week.
 
-- [ ] Add weekly `cargo` and `github-actions` update entries for directory
+- [x] Add weekly `cargo` and `github-actions` update entries for directory
   `/`.
-- [ ] Run `ruby -e 'require "yaml"; YAML.parse_file(".github/dependabot.yml")'`
+- [x] Run `ruby -e 'require "yaml"; YAML.parse_file(".github/dependabot.yml")'`
   and verify both ecosystems and weekly intervals are present.
-- [ ] Commit the Dependabot config.
+- [x] Commit the Dependabot config.
 
 ### Task 6: Run final verification
 
 **Files:**
 - Verify all files listed above.
 
-- [ ] Run `cargo fmt --check`.
-- [ ] Run `cargo clippy --all-targets --locked -- -D warnings`.
-- [ ] Run `make test`.
-- [ ] Run the Python helper modules listed in Task 3 plus
+- [x] Run `cargo fmt --check`.
+- [x] Run `cargo clippy --all-targets --locked -- -D warnings`.
+- [x] Run `make test`.
+- [x] Run the Python helper modules listed in Task 3 plus
   `test_release_config.py`, excluding `test_build_profiles.py`.
-- [ ] Run `make test-contract`.
-- [ ] Run `make test-full` and verify both LCOV files exist and contain
+- [x] Run `make test-contract`.
+- [x] Run `make test-full` and verify both LCOV files exist and contain
   `SF:` source records.
-- [ ] Run `actionlint .github/workflows/ci.yml`.
-- [ ] Run `git diff --check` and confirm no C source or
+- [x] Run `actionlint .github/workflows/ci.yml`.
+- [x] Run `git diff --check` and confirm no C source or
   `upstream/cadaver` files changed.
-- [ ] Confirm the repository has a `CODECOV_TOKEN` secret and allows GitHub
+- [x] Confirm the repository has a `CODECOV_TOKEN` secret and allows GitHub
   Actions to create pull requests. These settings are managed on GitHub.
