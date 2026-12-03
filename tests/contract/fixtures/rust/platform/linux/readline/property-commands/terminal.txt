@@ -1,0 +1,39 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset namespace urn:example[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpropset readme.txt color blue[?2004l
+Setting property on `readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpropget readme.txt color[?2004l
+Fetching properties for `readme.txt':
+Value of color is: blue
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lchexec + readme.txt[?2004l
+Setting isexecutable `readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpropnames readme.txt[?2004l
+Fetching property names for readme.txt:
+ DAV:resourcetype
+ DAV:getcontentlength
+ DAV:getlastmodified
+ urn:examplecolor
+ http://apache.org/dav/props/executable
+ DAV:lockdiscovery
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpropget readme.txt[?2004l
+Fetching properties for `readme.txt':
+• DAV:resourcetype = 
+• DAV:getcontentlength = 15
+• DAV:getlastmodified = Tue, 01 Jan 2019 00:00:00 GMT
+• urn:examplecolor = blue
+• http://apache.org/dav/props/executable = T
+• DAV:lockdiscovery = 
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpropdel readme.txt color[?2004l
+Deleting property on `readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lchexec - readme.txt[?2004l
+Setting isexecutable `readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lpropget readme.txt color[?2004l
+Fetching properties for `readme.txt':
+Could not fetch property: 404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lchexec x readme.txt[?2004l
+Use:
+   chexec + readme.txt   to make the resource executable
+or chexec - readme.txt   to make the resource unexecutable
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

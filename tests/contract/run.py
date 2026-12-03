@@ -268,9 +268,10 @@ def fixture_directory(root, profile, case_id, implementation="c"):
     root = Path(root)
     if implementation not in ("c", "rust"):
         raise ValueError("invalid implementation: %s" % implementation)
-    if sys.platform == "darwin" and implementation == "rust":
+    if implementation == "rust" and sys.platform in ("darwin", "linux"):
+        platform_name = "macos" if sys.platform == "darwin" else "linux"
         platform_implementation_override = (
-            root / "rust" / "platform" / "macos" / profile / case_id
+            root / "rust" / "platform" / platform_name / profile / case_id
         )
         if platform_implementation_override.is_dir():
             return platform_implementation_override
@@ -341,9 +342,14 @@ def update_fixture_for_target(root, implementation, profile, case_id, actual,
     if implementation != "rust":
         raise ValueError("invalid implementation: %s" % implementation)
     if platform_specific:
-        if sys.platform != "darwin":
-            raise ValueError("platform-specific fixtures require macOS")
-        destination = root / "rust" / "platform" / "macos" / profile / case_id
+        if sys.platform not in ("darwin", "linux"):
+            raise ValueError(
+                "platform-specific fixtures require Linux or macOS"
+            )
+        platform_name = "macos" if sys.platform == "darwin" else "linux"
+        destination = (
+            root / "rust" / "platform" / platform_name / profile / case_id
+        )
         rust_profile = root / "rust" / profile / case_id
         baseline = (
             rust_profile if rust_profile.is_dir()
@@ -595,8 +601,14 @@ def main(argv=None):
         print("platform-specific updates require the Rust implementation",
               file=sys.stderr)
         return 2
-    if args.update_platform_fixtures and sys.platform != "darwin":
-        print("platform-specific updates require macOS", file=sys.stderr)
+    if (
+        args.update_platform_fixtures
+        and sys.platform not in ("darwin", "linux")
+    ):
+        print(
+            "platform-specific updates require Linux or macOS",
+            file=sys.stderr,
+        )
         return 2
     binary = Path(args.binary)
     if not binary.is_file() or not os.access(binary, os.X_OK):

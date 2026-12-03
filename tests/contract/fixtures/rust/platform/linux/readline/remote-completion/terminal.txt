@@ -1,0 +1,36 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lhelp[?2026h[Kdav:!> help[11C[?2026l[?2004l
+Available commands: 
+ ls         cd         pwd        put        get        resumeget  mget       
+ mput       edit       head       less       mkcol      cat        delete     
+ rmcol      copy       move       rename     lock       unlock     discover   
+ steal      showlocks  version    checkin    checkout   uncheckout history    
+ label      propnames  chexec     propget    propdel    propset    search     
+ set        open       close      echo       quit       unset      lcd        
+ lls        lpwd       logout     help       describe   about      Aliases: rm=delete, mkdir=mkcol, mv=move, cp=copy, more=less, quit=exit=bye
+[?2004h[?2026h[Kdav:!> [7C[?2026lhelp [?2026h[Kdav:!> help not-a-directory[27C[?2026l[?2004l
+Command name not known: not-a-directory
+[?2004h[?2026h[Kdav:!> [7C[?2026llls not-a-d[?2026h[Kdav:!> lls not-a-directory[26C[?2026l[?2004l
+not-a-directory
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lmget [?2026h[Kdav:/> mget collection/[23C[?2026l[?2004l
+Downloading `collection/' to `': failed:
+No such file or directory
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmget [?2004l
+The `mget' command requires 1 argument:
+  mget remote... : Download many remote resources
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmget read[?2026h[Kdav:/collection/> mget readme.txt[33C[?2026l[?2004l
+Downloading `readme.txt' to `readme.txt':
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmget nested/de[?2026h[Kdav:/collection/> mget nested/deep.txt[38C[?2026l[?2004l
+Downloading `nested/deep.txt' to `deep.txt':
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmget ../[?2004l
+Downloading `../' to `': failed:
+No such file or directory
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmget missing/x[?2004l
+Downloading `missing/x' to `x':
+ failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

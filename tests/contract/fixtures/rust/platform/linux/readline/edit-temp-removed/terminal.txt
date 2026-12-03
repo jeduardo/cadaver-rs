@@ -1,0 +1,12 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026ledit collection/readme.txt[?2004l
+Locking `/collection/readme.txt': succeeded.
+Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
+Progress: [                              ]   0.0% of 15 bytesProgress: [=============================>] 100.0% of 15 bytes succeeded.
+edit: Running editor: `/work/tests/contract/helpers/fake-editor-remove.py /tmp/cadaver-edit-XXXXXX.txt'...
+edit: Error: Could not examine temporary file: No such file or directory
+edit: Could not delete temporary file /tmp/cadaver-edit-XXXXXX.txt:
+No such file or directory
+Unlocking `/collection/readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

@@ -1,0 +1,39 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lset lockowner mailto:owner@example.test[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lset lockscope exclusive[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lset lockdepth 0[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026llock collection/readme.txt[?2004l
+Locking `collection/readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026llock collection/readme.txt[?2004l
+Locking `collection/readme.txt': failed:
+423 Locked
+[?2004h[?2026h[Kdav:/> [7C[?2026lshowlocks[?2004l
+Lock token <opaquelocktoken:1>:
+  Depth 0 on `http://127.0.0.1:18080/collection/readme.txt'
+  Scope: exclusive  Type: write  Timeout: infinite
+  Owner: mailto:owner@example.test
+[?2004h[?2026h[Kdav:/> [7C[?2026lunlock collection/readme.txt[?2004l
+Unlocking `collection/readme.txt': succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026lshowlocks[?2004l
+No owned locks.
+[?2004h[?2026h[Kdav:/> [7C[?2026llock absent.txt[?2004l
+Locking `absent.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/> [7C[?2026ldiscover absent.txt[?2004l
+Discovering locks on `absent.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/> [7C[?2026lsteal absent.txt[?2004l
+Stealing locks on `absent.txt': failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/> [7C[?2026lset lockscope invalid[?2004l
+Invalid value for lockscope. Try `set lockscope' for more info.
+[?2004h[?2026h[Kdav:/> [7C[?2026lset lockscope[?2004l
+lockscope must be given a value:
+The lockscope value must be one of two valid keywords: exclusive or shared.
+[?2004h[?2026h[Kdav:/> [7C[?2026lset lockdepth 4[?2004l
+Invalid value for lockdepth. Try `set lockdepth' for more info.
+[?2004h[?2026h[Kdav:/> [7C[?2026lset lockdepth[?2004l
+lockdepth must be given a value:
+The lockdepth value must be 0 or infinity.
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.
