@@ -176,5 +176,6 @@ test-contract-matrix: build-contract-rust build-contract-c
 test-full:
 	$(PYTHON) tests/contract/run_full.py \
 		--coverage-dir "$(COVERAGE_DIR)" \
+		--rust-target-dir "$(RUST_TARGET_DIR)" \
 		--llvm-profdata "$(LLVM_PROFDATA)" \
 		--llvm-cov "$(LLVM_COV)"

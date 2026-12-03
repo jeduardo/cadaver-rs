@@ -33,6 +33,16 @@ class CICachingTests(unittest.TestCase):
             self.assertIn(target, output)
         self.assertIn('--output-dir "/tmp/run-output"', output)
 
+    def test_make_test_full_passes_rust_target_dir(self):
+        output = self.run_make_dry_run(
+            "RUST_TARGET_DIR=/workspace/target/ci",
+            "test-full",
+        )
+
+        self.assertIn(
+            '--rust-target-dir "/workspace/target/ci"', output
+        )
+
     def test_coverage_profiles_and_reports_stay_in_run_output_dirs(self):
         output = self.run_make_dry_run(
             "RUST_TARGET_DIR=/workspace/target/ci",

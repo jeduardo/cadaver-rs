@@ -5,6 +5,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import run_full
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -186,6 +190,42 @@ class CoverageMergeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 7)
         self.assertEqual(len(self.tool_calls()), 2)
+
+    def test_full_run_merges_profiles_from_rust_target_dir(self):
+        rust_target_dir = self.root / "workspace" / "target" / "ci"
+        coverage_dir = self.root / "runner-temp" / "coverage"
+        unit_dir = rust_target_dir / "coverage" / "unit" / "readline"
+        raw_dir = coverage_dir / "contract" / "readline" / "raw"
+        binary = (
+            rust_target_dir / "coverage" / "contract" / "readline"
+            / "debug" / "cadaver-rs"
+        )
+        unit_dir.mkdir(parents=True)
+        raw_dir.mkdir(parents=True)
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        unit_profile = unit_dir / "unit.profraw"
+        raw_profile = raw_dir / "contract.profraw"
+        unit_profile.write_bytes(b"unit")
+        raw_profile.write_bytes(b"contract")
+        args = SimpleNamespace(
+            coverage_dir=coverage_dir,
+            rust_target_dir=rust_target_dir,
+            llvm_profdata=self.llvm_profdata,
+            llvm_cov=self.llvm_cov,
+        )
+
+        with patch.dict(os.environ, {"FAKE_TOOL_LOG": str(self.log_path)}):
+            result = run_full.run_merge(args, "readline")
+
+        output_dir = coverage_dir / "merged" / "readline"
+        merged_profile = output_dir / "merged.profdata"
+        self.assertEqual(result, 0)
+        self.assertIn(str(unit_profile), merged_profile.read_text())
+        self.assertIn(str(raw_profile), merged_profile.read_text())
+        self.assertTrue(any(
+            str(binary) in call for call in self.tool_calls()
+        ))
 
 
 if __name__ == "__main__":
