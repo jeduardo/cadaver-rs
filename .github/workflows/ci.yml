@@ -83,10 +83,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            contract_dir: /work/tests/contract
+          - os: macos-latest
+            contract_dir: /tmp/cadaver-rs-contract/contract
     runs-on: ${{ matrix.os }}
     env:
-      CADAVER_CONTRACT_DIR: /work/tests/contract
+      CADAVER_CONTRACT_DIR: ${{ matrix.contract_dir }}
       CADAVER_CONTRACT_PATH_PREFIX: /work/tests/contract
     steps:
       - name: Check out source
@@ -94,9 +98,15 @@ jobs:
 
       - name: Set up stable contract path
         run: |
-          sudo mkdir -p /work/tests
-          sudo ln -s "$GITHUB_WORKSPACE/tests/contract" \
-            "$CADAVER_CONTRACT_DIR"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo mkdir -p "$(dirname "$CADAVER_CONTRACT_DIR")"
+            sudo ln -s "$GITHUB_WORKSPACE/tests/contract" \
+              "$CADAVER_CONTRACT_DIR"
+          else
+            mkdir -p "$(dirname "$CADAVER_CONTRACT_DIR")"
+            ln -s "$GITHUB_WORKSPACE/tests/contract" \
+              "$CADAVER_CONTRACT_DIR"
+          fi
 
       - name: Set up Rust
         run: |

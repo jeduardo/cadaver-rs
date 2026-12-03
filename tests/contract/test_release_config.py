@@ -32,8 +32,19 @@ class ReleaseConfigTests(unittest.TestCase):
             "\n  release-please:\n", 1
         )[0]
 
-        self.assertIn("os: [ubuntu-latest, macos-latest]", coverage_job)
+        self.assertIn(
+            "          - os: ubuntu-latest\n            contract_dir: /work/tests/contract",
+            coverage_job,
+        )
+        self.assertIn(
+            "          - os: macos-latest\n            contract_dir: /tmp/cadaver-rs-contract/contract",
+            coverage_job,
+        )
         self.assertIn("runs-on: ${{ matrix.os }}", coverage_job)
+        self.assertIn(
+            "CADAVER_CONTRACT_DIR: ${{ matrix.contract_dir }}", coverage_job
+        )
+        self.assertIn('if [ "$RUNNER_OS" = "Linux" ]; then', coverage_job)
         self.assertIn("flags: ${{ matrix.os }}", coverage_job)
         self.assertIn(
             "directory: ${{ runner.temp }}/cadaver-rs-contract/coverage/merged",
