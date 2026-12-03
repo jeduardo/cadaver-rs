@@ -8,7 +8,34 @@ rust-version = "1.100"
 [features]
 default = ["readline"]
 readline = ["dep:rustyline"]
-vendored-openssl = ["openssl/vendored"]
+
+[dependencies.aes]
+version = "=0.9.4"
+default-features = false
+features = ["zeroize"]
+
+[dependencies.cbc]
+version = "=0.2.1"
+default-features = false
+features = ["block-padding", "zeroize"]
+
+[dependencies.des]
+version = "=0.9.0"
+default-features = false
+features = ["zeroize"]
+
+[dependencies.md-5]
+version = "=0.11.0"
+default-features = false
+features = ["alloc", "zeroize"]
+
+[dependencies.pem]
+version = "=4.0.0"
+
+[dependencies.zeroize]
+version = "=1.9.1"
+default-features = false
+features = ["alloc"]
 
 [dependencies.rustyline]
 version = "16.0.0"
@@ -21,6 +48,11 @@ version = "0.3.18"
 default-features = false
 features = ["iterator"]
 
+[dependencies.crown]
+version = "=0.31.1"
+default-features = false
+features = ["alloc"]
+
 [dependencies.rpassword]
 version = "=7.4.0"
 
@@ -29,8 +61,10 @@ version = "=1.1.6"
 default-features = false
 features = ["fs", "std", "termios"]
 
-[dependencies.openssl]
-version = "=0.10.82"
+[dependencies.pkcs8]
+version = "=0.11.0"
+default-features = false
+features = ["encryption", "pem"]
 
 [dependencies.percent-encoding]
 version = "=2.3.2"
@@ -53,6 +87,13 @@ features = ["ring", "std", "tls12"]
 [dependencies.rustls-platform-verifier]
 version = "=0.7.1"
 
+[dependencies.rustls-pemfile]
+version = "=2.2.0"
+
+[dependencies.sha2]
+version = "=0.11.3"
+default-features = false
+
 [target.'cfg(windows)'.dependencies.same-file]
 version = "=1.0.6"
 
@@ -60,6 +101,13 @@ version = "=1.0.6"
 version = "=0.3.55"
 default-features = false
 features = ["formatting", "local-offset", "parsing", "std"]
+
+[dependencies.x509-parser]
+version = "=0.18.1"
+default-features = false
+
+[dev-dependencies.openssl]
+version = "=0.10.82"
 
 [lints.rust]
 warnings = "deny"

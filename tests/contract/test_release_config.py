@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import subprocess
 import unittest
 
 
@@ -23,6 +24,56 @@ class ReleaseConfigTests(unittest.TestCase):
             "21011284900259dc519862d48d16e8440cba7453",
         )
         self.assertEqual(manifest, {".": "0.1.0"})
+
+    def test_release_build_does_not_include_openssl(self):
+        metadata = subprocess.run(
+            ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        package = next(
+            package
+            for package in json.loads(metadata.stdout)["packages"]
+            if package["name"] == "cadaver-rs"
+        )
+        normal_dependencies = {
+            dependency["name"]
+            for dependency in package["dependencies"]
+            if dependency["kind"] in (None, "normal")
+        }
+
+        self.assertNotIn("openssl", normal_dependencies)
+        self.assertNotIn("vendored-openssl", package["features"])
+
+        dependency_tree = subprocess.run(
+            [
+                "cargo",
+                "tree",
+                "--locked",
+                "--edges",
+                "normal",
+                "--target",
+                "all",
+                "--all-features",
+                "--prefix",
+                "none",
+                "--format",
+                "{p}",
+            ],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        normal_dependency_packages = {
+            line.split(maxsplit=1)[0]
+            for line in dependency_tree.stdout.splitlines()
+            if line.strip()
+        }
+        for package_name in ("openssl", "openssl-sys", "openssl-src"):
+            self.assertNotIn(package_name, normal_dependency_packages)
 
 
 if __name__ == "__main__":

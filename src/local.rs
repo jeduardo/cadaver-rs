@@ -1,4 +1,4 @@
-use openssl::hash::{Hasher as DigestHasher, MessageDigest};
+use sha2::{Digest, Sha256};
 use std::{
     collections::hash_map::RandomState,
     env,
@@ -378,7 +378,7 @@ pub(crate) fn open_edit_file(_path: &Path) -> io::Result<File> {
 }
 
 fn file_digest(file: &mut File) -> io::Result<Vec<u8>> {
-    let mut hasher = DigestHasher::new(MessageDigest::sha256()).map_err(io::Error::other)?;
+    let mut hasher = Sha256::new();
     let mut buffer = [0_u8; 8192];
     loop {
         let length = file.read(&mut buffer)?;
@@ -388,12 +388,9 @@ fn file_digest(file: &mut File) -> io::Result<Vec<u8>> {
         let chunk = buffer
             .get(..length)
             .ok_or_else(|| io::Error::other("read exceeded the edit buffer"))?;
-        hasher.update(chunk).map_err(io::Error::other)?;
+        hasher.update(chunk);
     }
-    hasher
-        .finish()
-        .map(|digest| digest.as_ref().to_vec())
-        .map_err(io::Error::other)
+    Ok(hasher.finalize().to_vec())
 }
 
 #[cfg(unix)]
@@ -502,16 +499,36 @@ mod tests {
     use super::open_regular_edit_file;
     #[cfg(windows)]
     use super::windows_file_identity;
-    use super::{EditFileCheck, EditTemporaryFile, LocalEnvironment, open_edit_file};
+    use super::{EditFileCheck, EditTemporaryFile, LocalEnvironment, file_digest, open_edit_file};
     use std::{
         env,
-        fs::{self, FileTimes, OpenOptions},
+        fs::{self, File, FileTimes, OpenOptions},
         io::{ErrorKind, Read, Seek, SeekFrom, Write},
         path::PathBuf,
         sync::atomic::{AtomicUsize, Ordering},
     };
 
     static NEXT_DIRECTORY: AtomicUsize = AtomicUsize::new(0);
+
+    #[test]
+    fn file_digest_matches_the_sha256_known_vector() {
+        let root = test_directory();
+        let path = root.join("content");
+        fs::write(&path, b"abc").expect("write digest input");
+        let mut file = File::open(&path).expect("open digest input");
+
+        let digest = file_digest(&mut file).expect("calculate file digest");
+
+        assert_eq!(
+            digest,
+            [
+                0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae,
+                0x22, 0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61,
+                0xf2, 0x00, 0x15, 0xad,
+            ]
+        );
+        fs::remove_dir_all(root).expect("remove test directory");
+    }
 
     fn test_directory() -> PathBuf {
         let sequence = NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed);

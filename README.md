@@ -51,6 +51,21 @@ cargo run --release --locked -- https://webdav.example.test/
 Replace the example URL with your server URL. To run the built executable
 directly, use `target/release/cadaver-rs`.
 
+Release binaries use rustls and do not require OpenSSL. Linux x86_64 release
+archives are built on Ubuntu 22.04 and need glibc 2.35 or later.
+
+### Traditional encrypted PEM keys
+
+Traditional encrypted PEM keys using AES-CBC and DES-family CBC ciphers are
+supported. Convert keys encrypted with other ciphers to encrypted PKCS#8 with:
+
+```sh
+openssl pkcs8 -topk8 -in client-key.pem -out client-key-pkcs8.pem \
+  -v2 aes-256-cbc
+```
+
+The command prompts for the existing key password and a new password.
+
 The default build enables readline support. Build without it by passing
 `--no-default-features` to Cargo.
 
