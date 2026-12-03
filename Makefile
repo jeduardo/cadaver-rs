@@ -88,6 +88,9 @@ build-contract-rust-coverage:
 	exit $$status
 
 build-contract-c:
+	@if [ ! -d upstream/cadaver/neon/macros ]; then \
+		git submodule update --init --recursive -- upstream/cadaver; \
+	fi
 	$(PYTHON) tests/contract/build_profiles.py \
 		--output-dir "$(C_PROFILE_DIR)"
 
