@@ -220,6 +220,7 @@ fn plain_input_sigint_reports_signal_and_exits_255() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("failed to run cadaver");
+    let stdin = child.stdin.take().expect("stdin should be piped");
     let stdout = child.stdout.take().expect("stdout should be piped");
     let mut stdout = BufReader::new(stdout);
     let mut prompt = Vec::new();
@@ -237,6 +238,7 @@ fn plain_input_sigint_reports_signal_and_exits_255() {
     assert!(signal.success());
 
     let status = child.wait().expect("failed to wait for cadaver");
+    drop(stdin);
     let mut output = Vec::new();
     stdout
         .read_to_end(&mut output)
