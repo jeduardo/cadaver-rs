@@ -40,6 +40,8 @@ logs, temporary workspaces, and coverage data under `runner.temp`.
 **Files:**
 - Modify: `Makefile`
 - Modify: `.github/workflows/ci.yml`
+- Modify: `tests/contract/run_full.py`
+- Modify: `tests/contract/test_coverage.py`
 - Create: `tests/contract/test_ci_caching.py`
 
 **Interfaces:**
@@ -56,6 +58,11 @@ that readline and no-readline Cargo commands use distinct paths under the
 selected target root, and that logs and raw coverage profile paths remain under
 the selected output roots.
 
+Add `test_full_run_merges_profiles_from_rust_target_dir` in
+`test_coverage.py` to verify that unit profiles and contract binaries come
+from the Rust target root while raw profiles and reports remain in the
+coverage directory.
+
 Add `test_ci_caches_rust_in_both_build_jobs` to check that both `test` and
 `coverage` jobs use `Swatinem/rust-cache@v2` after their Rust setup step, and
 that the coverage job keeps its `CONTRACT_OUTPUT_DIR` under `runner.temp`.
@@ -69,8 +76,9 @@ Rust cache step.
 - [x] **Step 3: Separate Cargo targets from run outputs**
 
 Set `RUST_TARGET_DIR ?= target/ci` in `Makefile`. Derive normal, test, and
-coverage Cargo target paths from it. Leave coverage raw profile paths under
-`COVERAGE_DIR` and logs under `CONTRACT_OUTPUT_DIR`.
+coverage Cargo target paths from it. Pass the target root to `run_full.py`, and
+have it read unit profiles and contract binaries from that root. Leave raw
+profiles and reports under `COVERAGE_DIR`, and logs under `CONTRACT_OUTPUT_DIR`.
 
 - [x] **Step 4: Add Rust dependency caching to CI**
 
@@ -90,12 +98,6 @@ Expected: all commands pass. Inspect `make -n COVERAGE=1 test` and
 workspace target root and profile data and reports remain under the coverage
 output directory.
 
-- [ ] **Step 6: Commit the caching change**
+- [x] **Step 6: Commit the caching change**
 
-```sh
-git add Makefile .github/workflows/ci.yml \
-  tests/contract/test_ci_caching.py \
-  docs/superpowers/specs/2026-12-03-ci-cargo-caching-design.md \
-  docs/superpowers/plans/2026-12-03-ci-cargo-caching.md
-git commit -m "ci: cache Rust dependencies and build targets"
-```
+The cache setup and coverage merge correction were committed separately.
