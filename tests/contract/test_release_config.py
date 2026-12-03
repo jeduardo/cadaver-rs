@@ -25,6 +25,23 @@ class ReleaseConfigTests(unittest.TestCase):
         )
         self.assertEqual(manifest, {".": "0.1.0"})
 
+    def test_coverage_job_runs_on_both_supported_platforms(self):
+        workflow_path = ROOT / ".github/workflows/ci.yml"
+        workflow = workflow_path.read_text()
+        coverage_job = workflow.split("\n  coverage:\n", 1)[1].split(
+            "\n  release-please:\n", 1
+        )[0]
+
+        self.assertIn("os: [ubuntu-latest, macos-latest]", coverage_job)
+        self.assertIn("runs-on: ${{ matrix.os }}", coverage_job)
+        self.assertIn("flags: ${{ matrix.os }}", coverage_job)
+        self.assertIn(
+            "directory: ${{ runner.temp }}/cadaver-rs-contract/coverage/merged",
+            coverage_job,
+        )
+        self.assertIn("readline/lcov.info", coverage_job)
+        self.assertIn("no-readline/lcov.info", coverage_job)
+
     def test_release_build_does_not_include_openssl(self):
         metadata = subprocess.run(
             ["cargo", "metadata", "--format-version", "1", "--no-deps"],
