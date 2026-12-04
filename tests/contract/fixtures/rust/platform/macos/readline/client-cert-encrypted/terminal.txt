@@ -1,5 +1,5 @@
-[?2004h[?2026h[Kdav:!> [7C[?2026lset client-cert /Users/jeduardo/src/github.com/jeduardo/cadaver-rs/tests[?2026h[Kdav:!> set client-cert /Users/jeduardo/src/github.com/jeduardo/cadaver-rs/tests/
-[?2026lcontract/fixtures/tls/client-encrypted.p12[?2004l
+[?2004h[?2026h[Kdav:!> [7C[?2026lset client-cert /work/tests/contract/fixtures/tls/client-en[?2026h[Kdav:!> set client-cert /work/tests/contract/fixtures/tls/client-enc
+[?2026lrypted.p12[?2004l
 [?2004h[?2026h[Kdav:!> [7C[?2026lopen https://127.0.0.1:18080/[?2004l
 Client certificate `Contract Client' is encrypted.
 Decryption password: Password incorrect, try again.

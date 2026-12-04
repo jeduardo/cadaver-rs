@@ -18,11 +18,17 @@ from harness import CADAVER_PROMPT_MARKER, run_program
 from webdav_server import WebDAVServer
 
 WORKSPACE = Path("/tmp/cadaver-contract")
-CONTRACT_DIR = Path(__file__).resolve().parent
+CONTRACT_DIR = Path(
+    os.environ.get("CADAVER_CONTRACT_DIR")
+    or Path(__file__).resolve().parent
+)
 FIXTURES = CONTRACT_DIR / "fixtures"
 FIXTURE_SERVER_URL = b"http://127.0.0.1:18080/"
 TLS_FIXTURE_SERVER_URL = b"https://127.0.0.1:18080/"
-CONTRACT_PATH_PREFIX = b"/work/tests/contract"
+CONTRACT_PATH_INPUT_PREFIX = b"/work/tests/contract"
+CONTRACT_PATH_PREFIX = os.fsencode(
+    os.environ.get("CADAVER_CONTRACT_PATH_PREFIX", "/work/tests/contract")
+)
 PTY_PROMPT_PATTERN = rb"dav:[^\r\n]*(?:> |\? )"
 _EDIT_TEMP_LIBRARY = None
 
@@ -105,10 +111,10 @@ def readline_key_steps(input_steps, preserve_external_prompts=False):
 def replace_contract_path(value):
     if isinstance(value, bytes):
         return value.replace(
-            CONTRACT_PATH_PREFIX, os.fsencode(CONTRACT_DIR)
+            CONTRACT_PATH_INPUT_PREFIX, os.fsencode(CONTRACT_DIR)
         )
     return value.replace(
-        CONTRACT_PATH_PREFIX.decode(), str(CONTRACT_DIR)
+        CONTRACT_PATH_INPUT_PREFIX.decode(), str(CONTRACT_DIR)
     )
 
 
@@ -262,9 +268,10 @@ def fixture_directory(root, profile, case_id, implementation="c"):
     root = Path(root)
     if implementation not in ("c", "rust"):
         raise ValueError("invalid implementation: %s" % implementation)
-    if sys.platform == "darwin" and implementation == "rust":
+    if implementation == "rust" and sys.platform in ("darwin", "linux"):
+        platform_name = "macos" if sys.platform == "darwin" else "linux"
         platform_implementation_override = (
-            root / "rust" / "platform" / "macos" / profile / case_id
+            root / "rust" / "platform" / platform_name / profile / case_id
         )
         if platform_implementation_override.is_dir():
             return platform_implementation_override
@@ -335,9 +342,14 @@ def update_fixture_for_target(root, implementation, profile, case_id, actual,
     if implementation != "rust":
         raise ValueError("invalid implementation: %s" % implementation)
     if platform_specific:
-        if sys.platform != "darwin":
-            raise ValueError("platform-specific fixtures require macOS")
-        destination = root / "rust" / "platform" / "macos" / profile / case_id
+        if sys.platform not in ("darwin", "linux"):
+            raise ValueError(
+                "platform-specific fixtures require Linux or macOS"
+            )
+        platform_name = "macos" if sys.platform == "darwin" else "linux"
+        destination = (
+            root / "rust" / "platform" / platform_name / profile / case_id
+        )
         rust_profile = root / "rust" / profile / case_id
         baseline = (
             rust_profile if rust_profile.is_dir()
@@ -589,8 +601,14 @@ def main(argv=None):
         print("platform-specific updates require the Rust implementation",
               file=sys.stderr)
         return 2
-    if args.update_platform_fixtures and sys.platform != "darwin":
-        print("platform-specific updates require macOS", file=sys.stderr)
+    if (
+        args.update_platform_fixtures
+        and sys.platform not in ("darwin", "linux")
+    ):
+        print(
+            "platform-specific updates require Linux or macOS",
+            file=sys.stderr,
+        )
         return 2
     binary = Path(args.binary)
     if not binary.is_file() or not os.access(binary, os.X_OK):

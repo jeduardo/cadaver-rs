@@ -36,7 +36,8 @@ connection cannot block shutdown.
 
 Fixtures live under `fixtures`. The runner checks these paths in order:
 
-1. `fixtures/rust/platform/macos/<profile>/<case>` for Rust-only macOS output.
+1. `fixtures/rust/platform/<platform>/<profile>/<case>` for Rust-only
+   platform output on Linux or macOS.
 2. `fixtures/rust/<profile>/<case>` for Rust-specific output, such as identity.
 3. `fixtures/platform/macos/<profile>/<case>` for the macOS baseline, usually
    captured from C.
@@ -44,8 +45,8 @@ Fixtures live under `fixtures`. The runner checks these paths in order:
 5. `fixtures/common/<case>` for output shared by both profiles.
 
 On macOS, `--update-fixtures` writes C output to a platform fixture when it
-differs from the existing profile or common fixture. Use
-`--update-platform-fixtures` to write a Rust-only macOS fixture. Capture C
+differs from the existing profile or common fixture. On Linux or macOS,
+`--update-platform-fixtures` writes a Rust-only platform fixture. Capture C
 output first where the C case completes. Normal runs do not change fixtures.
 Review fixture updates before accepting them. C timeouts and other differences
 remain visible.

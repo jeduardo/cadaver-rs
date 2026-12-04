@@ -1,0 +1,10 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmget missing/*.txt[?2004l
+[Matching... Error on missing: No such file or directory
+ no matches.]
+Downloading `missing/*.txt' to `*.txt':
+Progress: [                              ]   0.0% of 9 bytesProgress: [=============================>] 100.0% of 9 bytes failed:
+404 Not Found
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

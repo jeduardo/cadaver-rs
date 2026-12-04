@@ -5,6 +5,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import run_full
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,7 +24,7 @@ arguments = sys.argv[1:]
 log_path = Path(os.environ["FAKE_TOOL_LOG"])
 with log_path.open("a") as log:
     log.write(json.dumps([name, *arguments]) + "\\n")
-if os.environ.get("FAIL_TOOL") == name:
+if os.environ.get("FAIL_TOOL") in (name, name + ":" + arguments[0]):
     raise SystemExit(7)
 if name == "llvm-profdata":
     input_path = next(
@@ -36,6 +40,8 @@ if name == "llvm-profdata":
     Path(output_path).write_text(Path(input_path).read_text())
 elif arguments[0] == "report":
     print("coverage report")
+elif arguments[0] == "export":
+    print("TN:")
 elif arguments[0] == "show":
     output_dir = next(
         item.split("=", 1)[1]
@@ -128,6 +134,7 @@ class CoverageMergeTests(unittest.TestCase):
             [
                 ("llvm-profdata", "merge"),
                 ("llvm-cov", "report"),
+                ("llvm-cov", "export"),
                 ("llvm-cov", "show"),
             ],
         )
@@ -137,6 +144,30 @@ class CoverageMergeTests(unittest.TestCase):
             for call in calls[1:]
             for argument in call
         ))
+
+    def test_writes_lcov_for_merged_profile(self):
+        result = self.run_merge()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lcov_path = self.output / "lcov.info"
+        self.assertTrue(lcov_path.is_file())
+        self.assertEqual(lcov_path.read_text(), "TN:\n")
+        self.assertTrue(any(
+            call[:5] == [
+                "llvm-cov",
+                "export",
+                "--format=lcov",
+                str(self.binary),
+                "--instr-profile=" + str(self.output / "merged.profdata"),
+            ]
+            for call in self.tool_calls()
+        ))
+
+    def test_llvm_cov_export_failure_does_not_leave_lcov(self):
+        result = self.run_merge(fail_tool="llvm-cov:export")
+
+        self.assertEqual(result.returncode, 7)
+        self.assertFalse((self.output / "lcov.info").exists())
 
     def test_empty_profile_directories_fail_before_running_llvm(self):
         empty_dir = self.root / "empty profiles"
@@ -159,6 +190,42 @@ class CoverageMergeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 7)
         self.assertEqual(len(self.tool_calls()), 2)
+
+    def test_full_run_merges_profiles_from_rust_target_dir(self):
+        rust_target_dir = self.root / "workspace" / "target" / "ci"
+        coverage_dir = self.root / "runner-temp" / "coverage"
+        unit_dir = rust_target_dir / "coverage" / "unit" / "readline"
+        raw_dir = coverage_dir / "contract" / "readline" / "raw"
+        binary = (
+            rust_target_dir / "coverage" / "contract" / "readline"
+            / "debug" / "cadaver-rs"
+        )
+        unit_dir.mkdir(parents=True)
+        raw_dir.mkdir(parents=True)
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        unit_profile = unit_dir / "unit.profraw"
+        raw_profile = raw_dir / "contract.profraw"
+        unit_profile.write_bytes(b"unit")
+        raw_profile.write_bytes(b"contract")
+        args = SimpleNamespace(
+            coverage_dir=coverage_dir,
+            rust_target_dir=rust_target_dir,
+            llvm_profdata=self.llvm_profdata,
+            llvm_cov=self.llvm_cov,
+        )
+
+        with patch.dict(os.environ, {"FAKE_TOOL_LOG": str(self.log_path)}):
+            result = run_full.run_merge(args, "readline")
+
+        output_dir = coverage_dir / "merged" / "readline"
+        merged_profile = output_dir / "merged.profdata"
+        self.assertEqual(result, 0)
+        self.assertIn(str(unit_profile), merged_profile.read_text())
+        self.assertIn(str(raw_profile), merged_profile.read_text())
+        self.assertTrue(any(
+            str(binary) in call for call in self.tool_calls()
+        ))
 
 
 if __name__ == "__main__":

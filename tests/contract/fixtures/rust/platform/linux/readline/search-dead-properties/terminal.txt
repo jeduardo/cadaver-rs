@@ -1,0 +1,18 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset searchall[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch author = Alice[?2004l
+Using query: author = Alice , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+	-  urn:example:color = yellow
+	-  DAV::author = Alice
+[2] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+	-  urn:example:color = blue
+	-  DAV::author = Alice
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+	-  urn:example:color = red
+	-  DAV::author = Alice
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

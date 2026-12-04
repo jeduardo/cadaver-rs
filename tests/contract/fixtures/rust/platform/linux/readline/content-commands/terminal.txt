@@ -1,0 +1,28 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lcat readme.txt[?2004l
+Hello, WebDAV!
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lhead readme.txt[?2004l
+Response status-code 200, headers:
+• last-modified: Tue, 01 Jan 2019 00:00:00 GMT
+• date: Tue, 01 Jan 2019 00:00:00 GMT
+• content-length: 15
+• accept-ranges: bytes
+• server: BaseHTTP/0.6 Python/3.11.2
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset pager /work/tests/contract/helpers/fake-pager.py[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lless readme.txt[?2004l
+Displaying `readme.txt':
+Hello, WebDAV!
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lmore readme.txt[?2004l
+Displaying `readme.txt':
+Hello, WebDAV!
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset editor /work/tests/contract/helpers/fake-editor.py[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026ledit readme.txt[?2004l
+Downloading `/collection/readme.txt' to /tmp/cadaver-edit-XXXXXX.txt
+ succeeded.
+edit: Running editor: `/work/tests/contract/helpers/fake-editor.py /tmp/cadaver-edit-XXXXXX.txt'...
+edit: Changes were made.
+Uploading changes to `/collection/readme.txt'
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

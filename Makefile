@@ -5,17 +5,18 @@ COVERAGE ?= 0
 .DEFAULT_GOAL := build
 CONTRACT_OUTPUT_DIR ?= /tmp/cadaver-rs-contract
 COVERAGE_DIR ?= $(CONTRACT_OUTPUT_DIR)/coverage
+RUST_TARGET_DIR ?= target/ci
 
-RUST_READLINE_DIR = $(CONTRACT_OUTPUT_DIR)/rust/readline
-RUST_NO_READLINE_DIR = $(CONTRACT_OUTPUT_DIR)/rust/no-readline
-RUST_TEST_READLINE_DIR = $(CONTRACT_OUTPUT_DIR)/test/rust/readline
-RUST_TEST_NO_READLINE_DIR = $(CONTRACT_OUTPUT_DIR)/test/rust/no-readline
-RUST_COVERAGE_TEST_READLINE_DIR = $(COVERAGE_DIR)/unit/readline/target
+RUST_READLINE_DIR = $(RUST_TARGET_DIR)/contract/readline
+RUST_NO_READLINE_DIR = $(RUST_TARGET_DIR)/contract/no-readline
+RUST_TEST_READLINE_DIR = $(RUST_TARGET_DIR)/test/rust/readline
+RUST_TEST_NO_READLINE_DIR = $(RUST_TARGET_DIR)/test/rust/no-readline
+RUST_COVERAGE_TEST_READLINE_DIR = $(RUST_TARGET_DIR)/coverage/unit/readline
 RUST_COVERAGE_TEST_NO_READLINE_DIR = \
-	$(COVERAGE_DIR)/unit/no-readline/target
-RUST_COVERAGE_READLINE_DIR = $(COVERAGE_DIR)/contract/readline/target
+	$(RUST_TARGET_DIR)/coverage/unit/no-readline
+RUST_COVERAGE_READLINE_DIR = $(RUST_TARGET_DIR)/coverage/contract/readline
 RUST_COVERAGE_NO_READLINE_DIR = \
-	$(COVERAGE_DIR)/contract/no-readline/target
+	$(RUST_TARGET_DIR)/coverage/contract/no-readline
 RUST_COVERAGE_READLINE_RAW = $(COVERAGE_DIR)/contract/readline/raw
 RUST_COVERAGE_NO_READLINE_RAW = $(COVERAGE_DIR)/contract/no-readline/raw
 C_PROFILE_DIR = $(CONTRACT_OUTPUT_DIR)/c
@@ -88,6 +89,9 @@ build-contract-rust-coverage:
 	exit $$status
 
 build-contract-c:
+	@if [ ! -d upstream/cadaver/neon/macros ]; then \
+		git submodule update --init --recursive -- upstream/cadaver; \
+	fi
 	$(PYTHON) tests/contract/build_profiles.py \
 		--output-dir "$(C_PROFILE_DIR)"
 
@@ -172,5 +176,6 @@ test-contract-matrix: build-contract-rust build-contract-c
 test-full:
 	$(PYTHON) tests/contract/run_full.py \
 		--coverage-dir "$(COVERAGE_DIR)" \
+		--rust-target-dir "$(RUST_TARGET_DIR)" \
 		--llvm-profdata "$(LLVM_PROFDATA)" \
 		--llvm-cov "$(LLVM_COV)"

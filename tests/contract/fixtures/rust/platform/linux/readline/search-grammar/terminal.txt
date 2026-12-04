@@ -1,0 +1,83 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lunset searchall[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset searchdepth infinity[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch getcontentlength >= 100[?2004l
+Using query: getcontentlength >= 100 , Found 1 result (1-1)
+
+[1] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch getcontentlength <= 5[?2004l
+Using query: getcontentlength <= 5 , Found 4 results (1-4)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[3] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[4] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch getcontentlength > 4[?2004l
+Using query: getcontentlength > 4 , Found 3 results (1-3)
+
+[1] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[2] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch getcontentlength <> 5[?2004l
+Using query: getcontentlength <> 5 , Found 6 results (1-6)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[3] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[4] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[5] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+[6] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch getcontentlength != 5[?2004l
+Using query: getcontentlength != 5 ,  failed:
+Syntax error: Invalid operator in the search condition.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch getcontentlength = -1[?2004l
+Using query: getcontentlength = -1 ,  succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch getcontentlength = +15[?2004l
+Using query: getcontentlength = +15 , Found 1 result (1-1)
+
+[1] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch author = 'Alice'[?2004l
+Using query: author = Alice , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch author = 'Alice Bob'[?2004l
+Using query: author = 'Alice Bob' ,  succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch author like A*[?2004l
+[Matching... no matches.]
+Using query: author like A* , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch contains 'Hello'[?2004l
+Using query: contains Hello ,  succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch contains 'Hello WebDAV'[?2004l
+Using query: contains 'Hello WebDAV' ,  succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch contains WebDAV[?2004l
+Using query: contains WebDAV ,  succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch (author = Alice or author = Bob) and getcontentlength < 100[?2004l
+Using query: (author = Alice or author = Bob) and getcontentlength < 100 , Found 3 results (1-3)
+
+[1] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+[2] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[3] /collection/readme.txt                            15  Jan  1  2019 <text/plain>
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch not author = Alice[?2004l
+Using query: not author = Alice , Found 3 results (1-3)
+
+[1] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[2] /collection/short.txt                              5  Jan  1  2019 <text/plain>
+[3] /collection/                                       0  Jan  1  2019 <httpd/unix>
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

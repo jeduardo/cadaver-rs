@@ -23,9 +23,9 @@ def run_make(target):
 
 
 def run_merge(args, profile):
-    unit_dir = args.coverage_dir / "unit" / profile / "target"
+    unit_dir = args.rust_target_dir / "coverage" / "unit" / profile
     raw_dir = args.coverage_dir / "contract" / profile / "raw"
-    target_dir = args.coverage_dir / "contract" / profile / "target"
+    target_dir = args.rust_target_dir / "coverage" / "contract" / profile
     output_dir = args.coverage_dir / "merged" / profile
     command = [
         sys.executable,
@@ -57,6 +57,7 @@ def run_merge(args, profile):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--coverage-dir", required=True, type=Path)
+    parser.add_argument("--rust-target-dir", required=True, type=Path)
     parser.add_argument("--llvm-profdata", required=True)
     parser.add_argument("--llvm-cov", required=True)
     args = parser.parse_args(argv)

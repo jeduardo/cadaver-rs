@@ -43,6 +43,9 @@ fn serve_initial_requests(listener: &TcpListener) {
 }
 
 fn respond_to_request(mut stream: TcpStream) {
+    stream
+        .set_nonblocking(false)
+        .expect("set accepted stream blocking");
     let mut request = [0_u8; 1024];
     let request_length = stream.read(&mut request).expect("read request");
     let status = if request[..request_length].starts_with(b"PROPFIND ") {
