@@ -1,0 +1,272 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            contract_dir: /work/tests/contract
+            contract_prefix: /work/tests/contract
+          - os: macos-latest
+            contract_dir: /tmp/cadaver-rs-contract/contract
+            contract_prefix: /work/tests/contract
+    env:
+      CADAVER_CONTRACT_DIR: ${{ matrix.contract_dir }}
+      CADAVER_CONTRACT_PATH_PREFIX: ${{ matrix.contract_prefix }}
+      RUST_TARGET_DIR: ${{ github.workspace }}/target/ci
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up stable contract path
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo mkdir -p "$(dirname "$CADAVER_CONTRACT_DIR")"
+            sudo ln -s "$GITHUB_WORKSPACE/tests/contract" \
+              "$CADAVER_CONTRACT_DIR"
+          else
+            mkdir -p "$(dirname "$CADAVER_CONTRACT_DIR")"
+            ln -s "$GITHUB_WORKSPACE/tests/contract" \
+              "$CADAVER_CONTRACT_DIR"
+          fi
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal \
+            --component clippy --component rustfmt
+          rustup default stable
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Run Rust tests
+        run: make test
+        env:
+          CONTRACT_OUTPUT_DIR: ${{ runner.temp }}/cadaver-rs-contract
+
+      - name: Run Rust contract tests
+        run: make test-contract
+        env:
+          CONTRACT_OUTPUT_DIR: ${{ runner.temp }}/cadaver-rs-contract
+
+      - name: Run Python helper tests
+        run: |
+          set -e
+          for suite in test_contract.py test_coverage.py test_harness.py \
+              test_release_config.py test_run_matrix.py \
+              test_webdav_server.py test_ci_caching.py; do
+            python3 -m unittest discover -s tests/contract -p "$suite" -v
+          done
+
+  coverage:
+    name: Coverage (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            contract_dir: /work/tests/contract
+          - os: macos-latest
+            contract_dir: /tmp/cadaver-rs-contract/contract
+    runs-on: ${{ matrix.os }}
+    env:
+      CADAVER_CONTRACT_DIR: ${{ matrix.contract_dir }}
+      CADAVER_CONTRACT_PATH_PREFIX: /work/tests/contract
+      RUST_TARGET_DIR: ${{ github.workspace }}/target/ci
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up stable contract path
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo mkdir -p "$(dirname "$CADAVER_CONTRACT_DIR")"
+            sudo ln -s "$GITHUB_WORKSPACE/tests/contract" \
+              "$CADAVER_CONTRACT_DIR"
+          else
+            mkdir -p "$(dirname "$CADAVER_CONTRACT_DIR")"
+            ln -s "$GITHUB_WORKSPACE/tests/contract" \
+              "$CADAVER_CONTRACT_DIR"
+          fi
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal \
+            --component llvm-tools-preview
+          rustup default stable
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install cargo-llvm-cov
+        run: cargo install --locked cargo-llvm-cov
+
+      - name: Run Rust coverage
+        run: make test-full
+        env:
+          CONTRACT_OUTPUT_DIR: ${{ runner.temp }}/cadaver-rs-contract
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          directory: ${{ runner.temp }}/cadaver-rs-contract/coverage/merged
+          flags: ${{ matrix.os }}
+          files: |
+            readline/lcov.info
+            no-readline/lcov.info
+          fail_ci_if_error: false
+
+  release-please:
+    name: Release please
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - name: Create release PR or draft release
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: .release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  release-build:
+    name: Build (${{ matrix.target }})
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: macos-15
+            target: aarch64-apple-darwin
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add "$BUILD_TARGET"
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+
+      - name: Build release binary
+        run: |
+          cargo build --release --locked --target "$BUILD_TARGET"
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+
+      - name: Package release archive
+        id: package
+        run: |
+          set -euo pipefail
+          archive="cadaver-rs-${TAG_NAME}-${BUILD_TARGET}.tar.gz"
+          mkdir -p release-package
+          cp "target/${BUILD_TARGET}/release/cadaver-rs" release-package/
+          cp README.md LICENSE release-package/
+          tar -czf "$archive" -C release-package \
+            cadaver-rs README.md LICENSE
+          tar -tzf "$archive" > /dev/null
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+
+      - name: Upload release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: ${{ steps.package.outputs.archive }}
+          if-no-files-found: error
+
+  release-publish:
+    name: Verify and publish draft release
+    needs: [release-please, release-build]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Check archives and checksums
+        run: |
+          set -euo pipefail
+          cd release-assets
+          shopt -s nullglob
+          archives=( *.tar.gz )
+          if [ "${#archives[@]}" -ne 3 ]; then
+            echo "Expected 3 archives, found ${#archives[@]}" >&2
+            exit 1
+          fi
+          for archive in "${archives[@]}"; do
+            tar -tzf "$archive" > /dev/null
+          done
+          sha256sum "${archives[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Upload release assets
+        run: |
+          gh release upload "$TAG_NAME" \
+            release-assets/*.tar.gz release-assets/SHA256SUMS.txt \
+            --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+
+      - name: Publish release
+        run: |
+          gh release edit "$TAG_NAME" --draft=false \
+            --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}

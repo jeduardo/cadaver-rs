@@ -1,0 +1,30 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lcd collection[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lset searchdepth infinity[?2004l
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lsearch getcontentlength >= 0[?2004l
+Using query: getcontentlength >= 0 , Found 18 results (1-10)
+
+[1] /collection/pager-11.txt                          12  Jan  1  2019 <text/plain>
+[2] /collection/pager-10.txt                          12  Jan  1  2019 <text/plain>
+[3] /collection/pager-09.txt                          12  Jan  1  2019 <text/plain>
+[4] /collection/pager-08.txt                          12  Jan  1  2019 <text/plain>
+[5] /collection/pager-07.txt                          12  Jan  1  2019 <text/plain>
+[6] /collection/pager-06.txt                          12  Jan  1  2019 <text/plain>
+[7] /collection/pager-05.txt                          12  Jan  1  2019 <text/plain>
+[8] /collection/pager-04.txt                          12  Jan  1  2019 <text/plain>
+[9] /collection/pager-03.txt                          12  Jan  1  2019 <text/plain>
+[10] /collection/pager-02.txt                          12  Jan  1  2019 <text/plain>
+[11] /collection/pager-01.txt                          12  Jan  1  2019 <text/plain>
+[12] /collection/pager-00.txt                          12  Jan  1  2019 <text/plain>
+[13] /collection/nested/deep.txt                        4  Jan  1  2019 <text/plain>
+	-  urn:example:color = yellow
+	-  DAV::author = Alice
+[14] /collection/nested/                                0  Jan  1  2019 <httpd/unix>
+[15] /collection/long.txt                             120  Jan  1  2019 <text/plain>
+	-  urn:example:color = blue
+	-  DAV::author = Alice
+-- Enter to More, 'q' to QUIT --
+q
+ succeeded.
+[?2004h[?2026h[Kdav:/collection/> [18C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.

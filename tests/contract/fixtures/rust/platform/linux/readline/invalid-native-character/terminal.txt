@@ -1,0 +1,8 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lunset utf8[?2004l
+[?2004hdav:/> propget collection/readme.txt invalid-ÿ
+[?2004lcadaver-rs: Warning: Character(s) could not be translated to UTF-8
+Fetching properties for `collection/readme.txt': failed:
+400 Bad Request
+[?2004hdav:/> quit
+[?2004lConnection to `127.0.0.1' closed.

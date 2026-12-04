@@ -1,0 +1,7 @@
+[?2004h[?2026h[Kdav:!> [7C[?2026lopen http://127.0.0.1:18080/[?2004l
+[?2004h[?2026h[Kdav:/> [7C[?2026lget collection/readme.txt existing-target.txt[?2004l
+[?2004h[?2026h[KEnter local filename for `collection/readme.txt': [50C[?2026lalternate.txt[?2004l
+Downloading `collection/readme.txt' to `alternate.txt':
+ succeeded.
+[?2004h[?2026h[Kdav:/> [7C[?2026lquit[?2004l
+Connection to `127.0.0.1' closed.
