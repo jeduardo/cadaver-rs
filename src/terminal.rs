@@ -452,8 +452,11 @@ impl CredentialPrompter for Terminal {
             let password = self.read_line(prompt);
             let password = password.and_then(|password| {
                 password.map_or(Ok(None), |password| {
-                    let mut input = io::Cursor::new(format!("{password}\n"));
-                    rpassword::read_password_from_bufread(&mut input)
+                    let config = rpassword::ConfigBuilder::new()
+                        .input_reader(io::Cursor::new(format!("{password}\n")))
+                        .output_discard()
+                        .build();
+                    rpassword::read_password_with_config(config)
                         .map(Some)
                         .map_err(TerminalError::Io)
                 })
