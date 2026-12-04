@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/jeduardo/cadaver-rs/compare/cadaver-rs-v0.2.0...cadaver-rs-v0.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ci:** pass repository to release cleanup ([#17](https://github.com/jeduardo/cadaver-rs/issues/17)) ([3ee2b2a](https://github.com/jeduardo/cadaver-rs/commit/3ee2b2af29b22ba4aa87586157e022ff7f783bd7))
+
 ## [0.2.0](https://github.com/jeduardo/cadaver-rs/compare/cadaver-rs-v0.1.0...cadaver-rs-v0.2.0) (2026-12-04)
 
 
