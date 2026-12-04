@@ -149,6 +149,11 @@ class ReleaseConfigTests(unittest.TestCase):
         )[1].split("\n      - name: Upload release assets\n", 1)[0]
         self.assertIn("if: github.event_name == 'workflow_dispatch'", cleanup)
         self.assertIn("cadaver-rs-cadaver-rs-*.tar.gz", cleanup)
+        self.assertIn(
+            'gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY"',
+            cleanup,
+        )
+        self.assertIn("--json assets --jq", cleanup)
         self.assertIn("gh release delete-asset", cleanup)
         self.assertIn("gh release upload", release_publish)
         self.assertIn("--clobber", release_publish)

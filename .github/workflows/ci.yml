@@ -268,8 +268,8 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
-          gh release view "$TAG_NAME" --json assets \
-            --jq '.assets[].name' |
+          gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[].name' |
           while IFS= read -r asset; do
             case "$asset" in
               cadaver-rs-cadaver-rs-*.tar.gz)
