@@ -257,7 +257,10 @@ fn version_long_matches_contract_stdout_and_status() {
         .expect("failed to run cadaver");
 
     assert_eq!(output.status.code(), Some(255));
-    assert_eq!(output.stdout, include_bytes!("fixtures/version.stdout"));
+    assert_eq!(
+        output.stdout,
+        concat!("cadaver-rs ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+    );
     assert_eq!(output.stderr, Vec::<u8>::new());
 }
 
@@ -272,7 +275,7 @@ fn version_long_matches_contract_stdout_and_status() {
     assert_eq!(output.status.code(), Some(255));
     assert_eq!(
         output.stdout,
-        include_bytes!("fixtures/version-no-readline.stdout")
+        concat!("cadaver-rs ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
     );
     assert_eq!(output.stderr, Vec::<u8>::new());
 }
@@ -355,7 +358,10 @@ fn version_uses_rust_identity_without_c_library_versions() {
         .expect("failed to run cadaver");
     let version = String::from_utf8_lossy(&output.stdout);
 
-    assert!(version.starts_with("cadaver-rs 0.28\n"), "{version}");
+    assert_eq!(
+        version,
+        concat!("cadaver-rs ", env!("CARGO_PKG_VERSION"), "\n")
+    );
     assert!(!version.contains("neon"), "{version}");
     assert!(!version.contains("readline 8.2"), "{version}");
 }

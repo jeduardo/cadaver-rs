@@ -34,7 +34,9 @@ pub(crate) const COMMANDS_HELP_TEXT: &str = concat!(
     "quit=exit=bye\n",
 );
 
-pub(crate) const VERSION_TEXT: &str = "cadaver-rs 0.28\n";
+pub(crate) fn version_text() -> String {
+    format!("cadaver-rs {}\n", env!("CARGO_PKG_VERSION"))
+}
 
 pub(crate) fn lock_text(lock: &Lock) -> String {
     let token = escape_terminal_controls(&lock.token);
