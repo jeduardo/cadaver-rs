@@ -33,18 +33,18 @@ features = ["alloc", "zeroize"]
 version = "=4.0.0"
 
 [dependencies.zeroize]
-version = "=1.9.1"
+version = "=1.9.2"
 default-features = false
 features = ["alloc"]
 
 [dependencies.rustyline]
-version = "16.0.0"
+version = "19.0.0"
 optional = true
 default-features = false
 features = ["with-file-history"]
 
 [dependencies.signal-hook]
-version = "0.3.18"
+version = "0.4.6"
 default-features = false
 features = ["iterator"]
 
