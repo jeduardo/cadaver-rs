@@ -117,16 +117,8 @@ release-please, Codecov, Dependabot.
   merge command returns nonzero and does not leave a usable partial LCOV file.
 - [x] Run `python3 -m unittest discover -s tests/contract -p
   'test_coverage.py' -v`.
-- [x] Run Python helper tests except the C-only build profile module:
-
-  ```sh
-  set -e
-  for suite in test_contract.py test_coverage.py test_harness.py \
-      test_run_matrix.py test_webdav_server.py; do
-    python3 -m unittest discover -s tests/contract -p "$suite" -v
-  done
-  ```
-
+- [x] Run the Python contract helper tests. The Rust-only CI helper list
+  excludes `test_build_profiles.py`, which builds the C client.
 - [x] Commit the coverage helper and tests.
 
 ### Task 3: Add Linux and macOS CI with Codecov
@@ -134,8 +126,6 @@ release-please, Codecov, Dependabot.
 **Files:**
 - Create: `.github/workflows/ci.yml`
 - Modify: `README.md`
-- Modify: `tests/contract/run.py` and its unit tests
-- Modify: affected Rust macOS contract fixtures
 
 **Interfaces:**
 - The `test` job matrix runs on `ubuntu-latest` and `macos-latest`.
@@ -145,15 +135,6 @@ release-please, Codecov, Dependabot.
 - [x] Add a `pull_request` trigger and a `push` trigger for `main`.
 - [x] Add a Linux and macOS test matrix with stable Rust, `rustfmt`, and
   `clippy` components.
-- [x] Create a stable contract path alias for each runner. Use
-  `/work/tests/contract` on Linux and
-  `/tmp/cadaver-rs-contract/contract` on macOS. Set
-  `CADAVER_CONTRACT_DIR` to that alias and keep
-  `CADAVER_CONTRACT_PATH_PREFIX=/work/tests/contract` on both platforms.
-  Update `run.py` to read these variables.
-- [x] Update only affected Rust macOS snapshots, using
-  `/work/tests/contract` as the normalized contract path. Do not change C
-  fixtures or run C build tests.
 - [x] Run these commands in each matrix job:
 
   ```sh
@@ -162,19 +143,10 @@ release-please, Codecov, Dependabot.
   make test
   make test-contract
   ```
-- [x] Run the Python helper modules except `test_build_profiles.py`, which
-  builds the C client:
-
-  ```sh
-  set -e
-  for suite in test_contract.py test_coverage.py test_harness.py \
-      test_run_matrix.py test_webdav_server.py; do
-    python3 -m unittest discover -s tests/contract -p "$suite" -v
-  done
-  ```
+- [x] Run the Rust-only Python helper tests in CI, excluding
+  `test_build_profiles.py`, which builds the C client.
 - [x] Add a Linux coverage job that installs `cargo-llvm-cov` and
-  `llvm-tools-preview`, creates the `/work/tests/contract` alias, and runs
-  `make test-full` with coverage output under
+  `llvm-tools-preview`, then runs `make test-full` with coverage output under
   `${{ runner.temp }}/cadaver-rs-contract`.
 - [x] Upload the readline and no-readline LCOV files to Codecov using
   `secrets.CODECOV_TOKEN`. Set the upload step to fail without failing the
@@ -182,8 +154,7 @@ release-please, Codecov, Dependabot.
 - [x] Set workflow permissions to read-only by default.
 - [x] Add the `CI` workflow badge for branch `main` to `README.md`.
 - [x] Validate the workflow with `actionlint .github/workflows/ci.yml`.
-- [x] Run the CI commands locally on the available macOS host with the
-  stable macOS contract path alias.
+- [x] Run the CI commands locally on the available macOS host.
 - [x] Commit the workflow and README badge.
 
 ### Task 4: Add release-please and draft binary releases
@@ -192,7 +163,7 @@ release-please, Codecov, Dependabot.
 - Create: `.release-please-config.json`
 - Create: `.release-please-manifest.json`
 - Modify: `.github/workflows/ci.yml`
-- Modify: `Cargo.toml` and `Cargo.lock`
+- Modify: `Cargo.toml`
 - Test: `tests/contract/test_release_config.py`
 
 **Interfaces:**
@@ -210,9 +181,7 @@ release-please, Codecov, Dependabot.
   'test_release_config.py' -v` and confirm it fails before the release-
   please files exist.
 - [x] Add release-please config and manifest files with the values above.
-- [x] Add `test_release_config.py` to the CI Python helper loop.
 - [x] Add `vendored-openssl = ["openssl/vendored"]` to Cargo features.
-- [x] Run `cargo check --features vendored-openssl` to update `Cargo.lock`.
 - [x] Run the config test and
   `cargo build --release --locked --features vendored-openssl`.
 - [x] Add a release-please job to `ci.yml` that runs only on pushes to
@@ -222,8 +191,7 @@ release-please, Codecov, Dependabot.
   release-created flag and tag name as job outputs.
 - [x] Add a Linux release build for
   `x86_64-unknown-linux-gnu`, and native macOS release builds for
-  `x86_64-apple-darwin` and `aarch64-apple-darwin`. Use
-  `macos-15-intel` for x86_64 and `macos-15` for arm64. Build with
+  `x86_64-apple-darwin` and `aarch64-apple-darwin`. Build with
   `--release --locked --features vendored-openssl`.
 - [x] Package each target binary with `README.md` and `LICENSE` as a `.tar.gz`
   archive. Upload each archive as a workflow artifact.
@@ -264,11 +232,11 @@ release-please, Codecov, Dependabot.
 - [x] Run `cargo fmt --check`.
 - [x] Run `cargo clippy --all-targets --locked -- -D warnings`.
 - [x] Run `make test`.
-- [x] Run the Python helper modules listed in Task 3 plus
-  `test_release_config.py`, excluding `test_build_profiles.py`.
+- [x] Run the Rust-only Python helper tests, excluding
+  `test_build_profiles.py`, which builds the C client.
 - [x] Run `make test-contract`.
 - [x] Run `make test-full` and verify both LCOV files exist and contain
-  `SF:` source records.
+  `SF:` records.
 - [x] Run `actionlint .github/workflows/ci.yml`.
 - [x] Run `git diff --check` and confirm no C source or
   `upstream/cadaver` files changed.

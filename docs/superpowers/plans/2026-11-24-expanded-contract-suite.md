@@ -62,10 +62,10 @@ suite.
 - Apply child resource limits through `limited-exec.py`, not a Python
   `preexec_fn` in the threaded test runner.
 
-- [ ] Add focused harness tests for staged readline keys, Ctrl-C input,
+- [x] Add focused harness tests for staged readline keys, Ctrl-C input,
   output-triggered signals, PTY width, and resource limits. Do not add matrix
   or Make wiring tests.
-- [ ] Run the harness tests and confirm the new behavior tests fail for the
+- [x] Run the harness tests and confirm the new behavior tests fail for the
   missing support:
   ```sh
   python3 -m unittest discover -s tests/contract \
@@ -73,8 +73,8 @@ suite.
   ```
   Expected: each new behavior test fails for missing support, with no test
   import errors.
-- [ ] Add the case fields and runner behavior needed by those tests.
-- [ ] Run the focused harness tests and the full contract Python test suite:
+- [x] Add the case fields and runner behavior needed by those tests.
+- [x] Run the focused harness tests and the full contract Python test suite:
   ```sh
   python3 -m unittest discover -s tests/contract \
     -p 'test_harness.py' -v
@@ -178,24 +178,24 @@ suite.
   `tests/contract/run_full.py`
 - Do not add matrix or Make wiring tests.
 
-- [ ] Run `python3 -m unittest discover -s tests/contract -p 'test_*.py'`.
+- [x] Run `python3 -m unittest discover -s tests/contract -p 'test_*.py'`.
   Expected: all contract Python tests pass.
-- [ ] Run `python3 -m py_compile tests/contract/*.py
+- [x] Run `python3 -m py_compile tests/contract/*.py
   tests/contract/helpers/*.py`.
   Expected: Python compilation exits successfully.
-- [ ] Run `make test-contract` with a fresh `CONTRACT_OUTPUT_DIR` and confirm
+- [x] Run `make test-contract` with a fresh `CONTRACT_OUTPUT_DIR` and confirm
   Rust passes all 136 and 135 selected cases.
   Expected: both Rust profile summaries have zero failures and timeouts.
-- [ ] Run `make test-contract-c` and inspect that all selected C cases are
+- [x] Run `make test-contract-c` and inspect that all selected C cases are
   attempted. Record any visible mismatches.
   Expected: each profile attempts 136 or 135 cases. C mismatches remain visible.
-- [ ] Run `make test-contract-matrix` and confirm each target selects and
+- [x] Run `make test-contract-matrix` and confirm each target selects and
   attempts 136 or 135 cases, with no timeouts. Rust passes all cases. Keep C
   mismatches visible.
   Expected: all four target/profile pairs attempt the full selection. Rust has
   no failures or timeouts. C differences are reported.
-- [ ] Run `make test-full` with a fresh output directory and confirm coverage
+- [x] Run `make test-full` with a fresh output directory and confirm coverage
   profiles include every selected Rust contract case.
   Expected: all selected Rust cases pass, and both merged HTML reports exist.
-- [ ] Run `cargo fmt --all -- --check` if Rust source changed, then run
+- [x] Run `cargo fmt --all -- --check` if Rust source changed, then run
   `git diff --check` and inspect the final diff for unrelated changes.
