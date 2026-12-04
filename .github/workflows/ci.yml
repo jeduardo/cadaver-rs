@@ -136,7 +136,7 @@ jobs:
           CONTRACT_OUTPUT_DIR: ${{ runner.temp }}/cadaver-rs-contract
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           directory: ${{ runner.temp }}/cadaver-rs-contract/coverage/merged
