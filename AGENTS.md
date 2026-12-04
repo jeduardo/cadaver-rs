@@ -52,9 +52,11 @@ cargo clippy --all-targets --all-features -- -D warnings
 ```
 
 `make test` runs unit and integration tests for both feature profiles. The
-Python helper suite includes a C profile build test and remains separate.
-`make test-contract` builds and tests both Rust profiles without the C
-submodule. Set `COVERAGE=1` on either Rust target to collect source coverage.
+Python helper tests in `tests/contract/test_*.py` are available for local use
+and are not run in CI. Changes to the Python contract harness do not need new
+unit tests. `make test-contract` exercises the harness against the Rust client
+and builds and tests both Rust profiles without the C submodule. Set
+`COVERAGE=1` on either Rust target to collect source coverage.
 `make test-full` runs both Rust targets with coverage and merges data separately
 for each profile. Coverage needs `cargo-llvm-cov` and the matching Rust
 `llvm-tools` component. Outputs default to

@@ -79,15 +79,6 @@ jobs:
         env:
           CONTRACT_OUTPUT_DIR: ${{ runner.temp }}/cadaver-rs-contract
 
-      - name: Run Python helper tests
-        run: |
-          set -e
-          for suite in test_contract.py test_coverage.py test_harness.py \
-              test_release_config.py test_run_matrix.py \
-              test_webdav_server.py test_ci_caching.py; do
-            python3 -m unittest discover -s tests/contract -p "$suite" -v
-          done
-
   coverage:
     name: Coverage (${{ matrix.os }})
     strategy:

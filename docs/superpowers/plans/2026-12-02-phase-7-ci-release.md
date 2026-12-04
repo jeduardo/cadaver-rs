@@ -242,3 +242,10 @@ release-please, Codecov, Dependabot.
   `upstream/cadaver` files changed.
 - [x] Confirm the repository has a `CODECOV_TOKEN` secret and allows GitHub
   Actions to create pull requests. These settings are managed on GitHub.
+
+## Follow-up
+
+The workflow later stopped running the standalone Python helper unit suites.
+The helper test files remain available locally. The Rust contract matrix still
+exercises the Python harness in CI. See
+`docs/superpowers/specs/2026-12-04-remove-python-helper-ci-design.md`.
