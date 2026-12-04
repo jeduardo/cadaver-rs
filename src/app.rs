@@ -118,7 +118,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             return display(output::HELP_TEXT, CONTRACT_FAILURE_STATUS);
         }
         CliAction::Version => {
-            return display(output::VERSION_TEXT, CONTRACT_FAILURE_STATUS);
+            return display(&output::version_text(), CONTRACT_FAILURE_STATUS);
         }
         CliAction::Run => {}
     }
@@ -313,7 +313,7 @@ impl App {
                 Ok(LoopOutcome::Continue)
             }
             "about" => {
-                write_stdout(output::VERSION_TEXT)?;
+                write_stdout(&output::version_text())?;
                 Ok(LoopOutcome::Continue)
             }
             "echo" => {

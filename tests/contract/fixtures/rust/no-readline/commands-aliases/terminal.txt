@@ -17,7 +17,7 @@ Available commands:
  set        open       close      echo       quit       unset      lcd        
  lls        lpwd       logout     help       describe   about      Aliases: rm=delete, mkdir=mkcol, mv=move, cp=copy, more=less, quit=exit=bye
 dav:!> about
-cadaver-rs 0.28
+cadaver-rs <version>
 dav:!> help open
  `open URL'   Open connection to given URL
 dav:!> open

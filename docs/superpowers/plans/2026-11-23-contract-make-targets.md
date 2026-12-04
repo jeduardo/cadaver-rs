@@ -56,27 +56,27 @@ it.
   `--rust-readline-binary`, and `--rust-no-readline-binary`.
 - Require only the binary paths for selected implementations.
 
-- [ ] **Step 1: Write runner tests**
+- [x] **Step 1: Write runner tests**
 
 Use temporary binary paths and mock `run_target`. Assert the default runs all
 four supplied binaries, each selection runs its two profile binaries, a missing
 selected path is rejected, and a failed target returns nonzero. The runner
 must not import or call build functions.
 
-- [ ] **Step 2: Run the focused tests and confirm they fail**
+- [x] **Step 2: Run the focused tests and confirm they fail**
 
 Run: `python3 -m unittest discover -s tests/contract -p 'test_run_matrix.py' -v`
 Expected: the new selector tests fail because the binary arguments and selector
 are not implemented.
 
-- [ ] **Step 3: Remove builds and run supplied binaries**
+- [x] **Step 3: Remove builds and run supplied binaries**
 
 Remove build helpers and the `build_profiles` import from `run_matrix.py`. Parse
 the implementation selector and binary paths, reject missing selected paths,
 and pass the supplied binaries to `run_target`. Keep profile order, log names,
 summary output, timeout, and exit-status behavior.
 
-- [ ] **Step 4: Run the focused tests**
+- [x] **Step 4: Run the focused tests**
 
 Run: `python3 -m unittest discover -s tests/contract -p 'test_run_matrix.py' -v`
 Expected: all runner tests pass.
@@ -97,7 +97,7 @@ Expected: all runner tests pass.
 - `CONTRACT_OUTPUT_DIR` defaults to `/tmp/cadaver-rs-contract` and can be
   overridden by the caller.
 
-- [ ] **Step 1: Add Make targets**
+- [x] **Step 1: Add Make targets**
 
 Add phony build targets for Rust and C profiles. Build Rust into separate
 readline and no-readline target directories. Use
@@ -106,7 +106,7 @@ contract target depend on the required builds, then invoke `run_matrix.py` with
 the corresponding prebuilt binary paths and implementation selector. Quote
 output paths so spaces remain within one argument.
 
-- [ ] **Step 2: Update contract test documentation**
+- [x] **Step 2: Update contract test documentation**
 
 Document the three Make commands and the configurable output directory in
 `README.md`. State that `make contract` builds only Rust and does not require
@@ -115,7 +115,7 @@ require the initialized C submodule and C build tools. Explain that the Python
 runner only tests supplied binaries. Replace the obsolete direct matrix command
 in `AGENTS.md` with the Make targets.
 
-- [ ] **Step 3: Check the rendered Make commands**
+- [x] **Step 3: Check the rendered Make commands**
 
 Run `make -n` for all three targets, including with a `CONTRACT_OUTPUT_DIR`
 value that contains spaces. Expected: each target builds the required binaries
@@ -131,30 +131,30 @@ before passing their paths to the test runner.
 - Verify: `AGENTS.md`
 - Verify: `Makefile`
 
-- [ ] **Step 1: Run the focused Python runner tests**
+- [x] **Step 1: Run the focused Python runner tests**
 
 Run: `python3 -m unittest discover -s tests/contract -p 'test_run_matrix.py' -v`
 Expected: all runner tests pass.
 
-- [ ] **Step 2: Run the full Python helper suite**
+- [x] **Step 2: Run the full Python helper suite**
 
 Run: `python3 -m unittest discover -s tests/contract -v`
 Expected: all tests pass, with any existing platform-dependent skip retained.
 The suite includes an integration test for C profile builds.
 
-- [ ] **Step 3: Check README wrapping and whitespace**
+- [x] **Step 3: Check README wrapping and whitespace**
 
 Run `git diff --check` and an 80-column check for `README.md` and the new
 design or plan files. Expected: no whitespace errors or overlong prose lines.
 
-- [ ] **Step 4: Run the Rust-only Make target**
+- [x] **Step 4: Run the Rust-only Make target**
 
 Run: `make contract`
 Expected: it builds and runs both Rust profiles without invoking a C build. The
 target may exit nonzero for existing visible contract mismatches. Confirm there
 are no timeouts and that the output includes both Rust profile summaries.
 
-- [ ] **Step 5: Confirm the final diff scope**
+- [x] **Step 5: Confirm the final diff scope**
 
 Run `git status --short` and `git diff --stat`. Expected: only the matrix
 runner, its unit tests, the Makefile, README, repository guide, and design and
@@ -171,23 +171,23 @@ plan documents are changed. The C submodule remains untouched.
 **Interface:**
 - Include `exit=<status>` on each final matrix profile summary line.
 
-- [ ] **Step 1: Write an exit-status summary test**
+- [x] **Step 1: Write an exit-status summary test**
 
 Add `test_matrix_summary_reports_target_exit_status`. Use mocked target results
 to make one profile return exit code 1, capture matrix output, and assert its
 profile summary includes `exit=1`.
 
-- [ ] **Step 2: Run the focused tests and confirm they fail**
+- [x] **Step 2: Run the focused tests and confirm they fail**
 
 Run: `python3 -m unittest discover -s tests/contract -p 'test_run_matrix.py' -v`
 Expected: the new test fails because the profile summary omits the exit status.
 
-- [ ] **Step 3: Add the exit status to each profile summary**
+- [x] **Step 3: Add the exit status to each profile summary**
 
 Print each `TargetResult.exit_code` with its profile's pass, fail, and timeout
 counts. Keep the overall return value unchanged.
 
-- [ ] **Step 4: Run the focused tests**
+- [x] **Step 4: Run the focused tests**
 
 Run: `python3 -m unittest discover -s tests/contract -p 'test_run_matrix.py' -v`
 Expected: all runner tests pass.

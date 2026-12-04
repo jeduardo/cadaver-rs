@@ -5,6 +5,12 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag of the existing release to rebuild
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -148,8 +154,11 @@ jobs:
 
   release-please:
     name: Release please
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    if: >-
+      (github.event_name == 'push' &&
+       github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
+    needs: [test, coverage]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -161,6 +170,7 @@ jobs:
     steps:
       - name: Create release PR or draft release
         id: release
+        if: github.event_name == 'push'
         uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -170,7 +180,10 @@ jobs:
   release-build:
     name: Build (${{ matrix.target }})
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    if: >-
+      needs.release-please.outputs.release_created == 'true' ||
+      (github.event_name == 'workflow_dispatch' &&
+       inputs.release_tag != '')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -185,6 +198,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
 
       - name: Set up Rust
         run: |
@@ -204,7 +219,7 @@ jobs:
         id: package
         run: |
           set -euo pipefail
-          archive="cadaver-rs-${TAG_NAME}-${BUILD_TARGET}.tar.gz"
+          archive="${TAG_NAME}-${BUILD_TARGET}.tar.gz"
           mkdir -p release-package
           cp "target/${BUILD_TARGET}/release/cadaver-rs" release-package/
           cp README.md LICENSE release-package/
@@ -214,7 +229,8 @@ jobs:
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
         env:
           BUILD_TARGET: ${{ matrix.target }}
-          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+          TAG_NAME: >-
+            ${{ inputs.release_tag || needs.release-please.outputs.tag_name }}
 
       - name: Upload release archive
         uses: actions/upload-artifact@v7
@@ -224,9 +240,12 @@ jobs:
           if-no-files-found: error
 
   release-publish:
-    name: Verify and publish draft release
+    name: Verify and publish release
     needs: [release-please, release-build]
-    if: needs.release-please.outputs.release_created == 'true'
+    if: >-
+      needs.release-please.outputs.release_created == 'true' ||
+      (github.event_name == 'workflow_dispatch' &&
+       inputs.release_tag != '')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -254,6 +273,25 @@ jobs:
           sha256sum "${archives[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
 
+      - name: Remove duplicated-prefix release archives
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          gh release view "$TAG_NAME" --json assets \
+            --jq '.assets[].name' |
+          while IFS= read -r asset; do
+            case "$asset" in
+              cadaver-rs-cadaver-rs-*.tar.gz)
+                gh release delete-asset "$TAG_NAME" "$asset" --yes \
+                  --repo "$GITHUB_REPOSITORY"
+                ;;
+            esac
+          done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: >-
+            ${{ inputs.release_tag || needs.release-please.outputs.tag_name }}
+
       - name: Upload release assets
         run: |
           gh release upload "$TAG_NAME" \
@@ -261,7 +299,8 @@ jobs:
             --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+          TAG_NAME: >-
+            ${{ inputs.release_tag || needs.release-please.outputs.tag_name }}
 
       - name: Publish release
         run: |
@@ -269,4 +308,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+          TAG_NAME: >-
+            ${{ inputs.release_tag || needs.release-please.outputs.tag_name }}

@@ -129,6 +129,14 @@ def normalize_contract_paths(value):
     return value
 
 
+def normalize_rust_package_version(value):
+    pattern = (
+        rb"cadaver-rs [0-9]+\.[0-9]+\.[0-9]+"
+        rb"(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+    )
+    return re.sub(pattern, b"cadaver-rs <version>", value)
+
+
 def replace_workspace_path(value, workspace):
     if isinstance(value, bytes):
         return value.replace(
@@ -405,6 +413,14 @@ def compare_result(case, result, fixture_dir, update_fixtures=False,
         actual["terminal.txt"] = terminal
     else:
         actual.update({"stdout.txt": result.stdout, "stderr.txt": result.stderr})
+    if implementation == "rust":
+        actual = {
+            name: (
+                normalize_rust_package_version(value)
+                if name != "status.txt" else value
+            )
+            for name, value in actual.items()
+        }
     fixture_dir = Path(fixture_dir)
     if update_fixtures:
         if fixture_root is not None:
@@ -424,6 +440,8 @@ def compare_result(case, result, fixture_dir, update_fixtures=False,
             errors.append(f"missing fixture {fixture}")
             continue
         expected = fixture.read_bytes()
+        if implementation == "rust":
+            expected = normalize_rust_package_version(expected)
         if name == "terminal.txt":
             expected = normalize_contract_paths(expected)
             for pattern, replacement in case.comparison_normalizations:

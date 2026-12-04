@@ -108,6 +108,51 @@ class ReleaseConfigTests(unittest.TestCase):
         for package_name in ("openssl", "openssl-sys", "openssl-src"):
             self.assertNotIn(package_name, normal_dependency_packages)
 
+    def test_release_archive_name_uses_the_tag_once(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+
+        self.assertIn(
+            'archive="${TAG_NAME}-${BUILD_TARGET}.tar.gz"', workflow
+        )
+        self.assertNotIn(
+            'archive="cadaver-rs-${TAG_NAME}-${BUILD_TARGET}.tar.gz"',
+            workflow,
+        )
+
+    def test_existing_release_can_be_rebuilt_by_tag(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        triggers = workflow.split("\njobs:\n", 1)[0]
+
+        self.assertIn("workflow_dispatch:", triggers)
+        self.assertIn("release_tag:", triggers)
+        self.assertIn("required: true", triggers)
+        release_please = workflow.split(
+            "\n  release-please:\n", 1
+        )[1].split("\n  release-build:\n", 1)[0]
+        release_build = workflow.split(
+            "\n  release-build:\n", 1
+        )[1].split("\n  release-publish:\n", 1)[0]
+        release_publish = workflow.split("\n  release-publish:\n", 1)[1]
+        for job in (release_please, release_build, release_publish):
+            self.assertIn("github.event_name == 'workflow_dispatch'", job)
+        self.assertIn(
+            "ref: ${{ inputs.release_tag || github.ref }}", workflow
+        )
+        self.assertIn(
+            "${{ inputs.release_tag || "
+            "needs.release-please.outputs.tag_name }}",
+            workflow,
+        )
+        cleanup = release_publish.split(
+            "\n      - name: Remove duplicated-prefix release archives\n",
+            1,
+        )[1].split("\n      - name: Upload release assets\n", 1)[0]
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", cleanup)
+        self.assertIn("cadaver-rs-cadaver-rs-*.tar.gz", cleanup)
+        self.assertIn("gh release delete-asset", cleanup)
+        self.assertIn("gh release upload", release_publish)
+        self.assertIn("--clobber", release_publish)
+
 
 class DependabotAutoMergeConfigTests(unittest.TestCase):
     def test_dependabot_auto_merge_uses_app_token(self):
