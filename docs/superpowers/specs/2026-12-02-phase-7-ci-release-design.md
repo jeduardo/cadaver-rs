@@ -11,8 +11,8 @@ should be versioned with release-please and include usable binary archives.
 - The repository contains one Rust binary package, currently version
   `0.28.0`, matching the upstream C project. It has no Rust release tags.
 - `make test` tests the readline and no-readline builds.
-- `make test-contract` runs the Rust contract matrix. CI runs the Python helper
-  suites individually and excludes `test_build_profiles.py`, which builds C.
+- `make test-contract` runs the Rust contract matrix. CI does not run the
+  standalone Python helper unit suites. Those suites remain available locally.
 - `make test-full` gathers unit and contract coverage for both readline modes.
   The coverage helper currently writes LLVM summaries and HTML reports, but no
   LCOV file for an upload service.
@@ -24,8 +24,8 @@ should be versioned with release-please and include usable binary archives.
 
 ## Goals
 
-- Run formatting, lint, Rust tests, Python helper tests, and Rust contract
-  tests for pull requests and pushes to `main` on Linux and macOS.
+- Run formatting, lint, Rust tests, and Rust contract tests for pull requests
+  and pushes to `main` on Linux and macOS.
 - Upload combined Rust coverage from Linux to Codecov.
 - Use release-please to propose version and changelog updates from conventional
   commits, then publish GitHub releases with downloadable archives.
@@ -75,10 +75,11 @@ independent from the C project's version.
 ### CI
 
 A GitHub Actions workflow runs for pull requests and pushes to `main`. Linux
-and macOS jobs run `cargo fmt --check`, Clippy, `make test`, the Rust-only
-Python helper suites, and `make test-contract`. The helper list excludes
-`test_build_profiles.py`, which builds C. The contract tests use Unix PTYs and
-remain out of the Windows scope.
+and macOS jobs run `cargo fmt --check`, Clippy, `make test`, and
+`make test-contract`. The standalone Python helper unit suites remain available
+for local runs but are not run in CI. Python remains in the test jobs because
+the contract runner uses it. The contract tests use Unix PTYs and remain out of
+the Windows scope.
 
 A Linux coverage job installs `cargo-llvm-cov` and the matching LLVM tools,
 then runs `make test-full`. Extend the coverage helper to export LCOV for both
