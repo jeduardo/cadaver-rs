@@ -54,6 +54,28 @@ struct DownloadTarget {
     resume_offset: Option<u64>,
 }
 
+#[cfg(feature = "readline")]
+struct SignalRegistration(signal_hook::SigId);
+
+#[cfg(feature = "readline")]
+impl SignalRegistration {
+    fn suppress_sigint() -> io::Result<Self> {
+        signal_hook::flag::register(
+            signal_hook::consts::SIGINT,
+            Arc::new(AtomicBool::new(false)),
+        )
+        .map(Self)
+        .map_err(io::Error::other)
+    }
+}
+
+#[cfg(feature = "readline")]
+impl Drop for SignalRegistration {
+    fn drop(&mut self) {
+        signal_hook::low_level::unregister(self.0);
+    }
+}
+
 fn prepare_resume_file(path: &Path) -> io::Result<Option<(File, u64)>> {
     match transfer::open_resume_destination(path) {
         Ok(file) => {
@@ -1657,6 +1679,8 @@ impl App {
                     }
                 } else {
                     let pager = self.local.pager_command(self.config.pager());
+                    #[cfg(feature = "readline")]
+                    let _pager_signal = SignalRegistration::suppress_sigint()?;
                     self.terminal.suppress_sigint(true);
                     let mut process = match self.local.spawn_pager(&pager) {
                         Ok(process) => process,
