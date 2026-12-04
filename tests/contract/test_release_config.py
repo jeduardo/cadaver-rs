@@ -104,5 +104,30 @@ class ReleaseConfigTests(unittest.TestCase):
             self.assertNotIn(package_name, normal_dependency_packages)
 
 
+class DependabotAutoMergeConfigTests(unittest.TestCase):
+    def test_dependabot_auto_merge_uses_app_token(self):
+        workflow_path = ROOT / ".github/workflows/dependabot-auto-merge.yml"
+        self.assertTrue(workflow_path.is_file(), workflow_path)
+        workflow = workflow_path.read_text()
+
+        for activity in ("opened", "reopened", "synchronize"):
+            self.assertIn(f"      - {activity}", workflow)
+        self.assertIn("pull_request_target:", workflow)
+        self.assertIn(
+            "github.event.pull_request.user.login == 'dependabot[bot]'",
+            workflow,
+        )
+        self.assertIn("dependabot/fetch-metadata@v3", workflow)
+        self.assertIn("version-update:semver-patch", workflow)
+        self.assertIn("version-update:semver-minor", workflow)
+        self.assertIn("actions/create-github-app-token@v2", workflow)
+        self.assertIn("secrets.DEPENDABOT_APP_ID", workflow)
+        self.assertIn("secrets.DEPENDABOT_APP_PRIVATE_KEY", workflow)
+        self.assertIn("permission-contents: write", workflow)
+        self.assertIn("permission-pull-requests: write", workflow)
+        self.assertIn("gh pr merge --auto --squash", workflow)
+        self.assertNotIn("actions/checkout", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()
