@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import subprocess
+import tomllib
 import unittest
 
 
@@ -8,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ReleaseConfigTests(unittest.TestCase):
-    def test_manifest_config_starts_with_rust_version(self):
+    def test_manifest_version_matches_cargo_package_version(self):
         config_path = ROOT / ".release-please-config.json"
         manifest_path = ROOT / ".release-please-manifest.json"
         self.assertTrue(config_path.is_file(), config_path)
@@ -16,6 +17,7 @@ class ReleaseConfigTests(unittest.TestCase):
 
         config = json.loads(config_path.read_text())
         manifest = json.loads(manifest_path.read_text())
+        cargo = tomllib.loads((ROOT / "Cargo.toml").read_text())
         self.assertEqual(set(config["packages"]), {"."})
         self.assertEqual(config["packages"]["."]["release-type"], "rust")
         self.assertIs(config["draft"], True)
@@ -23,7 +25,10 @@ class ReleaseConfigTests(unittest.TestCase):
             config["bootstrap-sha"],
             "21011284900259dc519862d48d16e8440cba7453",
         )
-        self.assertEqual(manifest, {".": "0.1.0"})
+        self.assertEqual(
+            manifest,
+            {".": cargo["package"]["version"]},
+        )
 
     def test_coverage_job_runs_on_both_supported_platforms(self):
         workflow_path = ROOT / ".github/workflows/ci.yml"
