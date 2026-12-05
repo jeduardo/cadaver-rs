@@ -1,6 +1,7 @@
 {
   "bootstrap-sha": "21011284900259dc519862d48d16e8440cba7453",
   "draft": true,
+  "force-tag-creation": true,
   "packages": {
     ".": {
       "release-type": "rust"
