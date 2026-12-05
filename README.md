@@ -2,12 +2,9 @@
 
 [![CI][ci-badge]][ci-workflow] [![Codecov][codecov-badge]][codecov-report]
 
-[ci-badge]:
-  https://github.com/jeduardo/cadaver-rs/actions/workflows/ci.yml/badge.svg
-[ci-workflow]:
-  https://github.com/jeduardo/cadaver-rs/actions/workflows/ci.yml
-[codecov-badge]:
-  https://codecov.io/gh/jeduardo/cadaver-rs/branch/main/graph/badge.svg
+[ci-badge]: https://github.com/jeduardo/cadaver-rs/actions/workflows/ci.yml/badge.svg
+[ci-workflow]: https://github.com/jeduardo/cadaver-rs/actions/workflows/ci.yml
+[codecov-badge]: https://codecov.io/gh/jeduardo/cadaver-rs/branch/main/graph/badge.svg
 [codecov-report]: https://codecov.io/gh/jeduardo/cadaver-rs
 
 `cadaver-rs` is a Rust command-line client for WebDAV. It is a port of
@@ -20,28 +17,21 @@ behavior the Rust client must match. The original C source helps clarify
 behavior the tests do not fully describe, including edge cases and message
 wording.
 
-## Clone and build
-
-Clone with the C submodule initialized:
-
-```sh
-git clone --recurse-submodules https://github.com/jeduardo/cadaver-rs.git
-cd cadaver-rs
-make
-```
+## Build
 
 `make build` also builds the debug executable. Use `make build-release` for an
 optimized build. The equivalent Cargo commands are `cargo build --locked` and
 `cargo build --release --locked`.
+
+The Rust client can be built and contract-tested without the C submodule. It
+is required for the C contract target and the full matrix, only when comparing
+behaviour.
 
 For an existing checkout, initialize the submodule with:
 
 ```sh
 git submodule update --init --recursive
 ```
-
-The Rust client can be built and contract-tested without the C submodule. It
-is required for the C contract target and the full matrix.
 
 ## Run
 
@@ -82,6 +72,9 @@ make test
 
 The equivalent Cargo commands are `cargo test --locked` and
 `cargo test --locked --no-default-features`.
+
+The code includes a Python-based contract test suite built outlining the
+behaviour of the C version of cadaver.
 
 Run the Python contract helper suite. It includes a C profile build check:
 
