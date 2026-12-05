@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/jeduardo/cadaver-rs/compare/cadaver-rs-v0.2.0...cadaver-rs-v0.2.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **security:** zeroize credential and key buffers ([#18](https://github.com/jeduardo/cadaver-rs/issues/18)) ([08be317](https://github.com/jeduardo/cadaver-rs/commit/08be3174a2fd10853680d403e8f64f62f33385a6))
+
 ## [0.2.0](https://github.com/jeduardo/cadaver-rs/compare/cadaver-rs-v0.1.0...cadaver-rs-v0.2.0) (2026-12-04)
 
 
