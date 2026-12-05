@@ -16,7 +16,7 @@ use aes::{Aes128, Aes192, Aes256};
 use cbc::cipher::{BlockCipherDecrypt, BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
 use crown::{
     pkcs12::{Bag, Pfx},
-    x509::pbe::decrypt_private_key,
+    x509::{keys::PrivateKeyInfo, pbe::decrypt_private_key},
 };
 use des::{Des, TdesEde2, TdesEde3};
 use md5::Md5;
@@ -198,10 +198,29 @@ impl DavResponse {
     }
 }
 
+#[derive(Clone, Default)]
+struct SecretString(Zeroizing<String>);
+
+impl SecretString {
+    fn new(value: String) -> Self {
+        Self(Zeroizing::new(value))
+    }
+
+    fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl fmt::Debug for SecretString {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str("[REDACTED]")
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 struct Credentials {
-    username: String,
-    password: String,
+    username: SecretString,
+    password: SecretString,
 }
 
 #[derive(Debug)]
@@ -565,7 +584,8 @@ impl DavSession {
                     path: self.current_path.clone(),
                 });
             };
-            if username.len() >= 256 {
+            let username = SecretString::new(username);
+            if username.as_str().len() >= 256 {
                 prompter.display_message("\rUsername too long (>256)\n")?;
                 return Err(SessionError::AuthenticationRejected {
                     path: self.current_path.clone(),
@@ -577,7 +597,8 @@ impl DavSession {
                     path: self.current_path.clone(),
                 });
             };
-            if password.len() >= 256 {
+            let password = SecretString::new(password);
+            if password.as_str().len() >= 256 {
                 prompter.display_message("\rPassword too long (>256)\n")?;
                 return Err(SessionError::AuthenticationRejected {
                     path: self.current_path.clone(),
@@ -980,7 +1001,7 @@ fn build_client(
         .with_custom_certificate_verifier(Arc::new(verifier));
     let tls = match load_client_identity(&options.tls, prompter)? {
         Some(identity) => tls_builder
-            .with_client_auth_cert(identity.certificates, identity.private_key)
+            .with_client_auth_cert(identity.certificates, identity.private_key.clone_key())
             .map_err(|error| SessionError::Request(error.to_string()))?,
         None => tls_builder.with_no_client_auth(),
     };
@@ -1023,12 +1044,44 @@ fn install_crypto_provider() -> Result<(), SessionError> {
 
 struct ClientIdentity {
     certificates: Vec<CertificateDer<'static>>,
-    private_key: PrivateKeyDer<'static>,
+    private_key: Zeroizing<PrivateKeyDer<'static>>,
 }
 
 struct Pkcs12Bags {
     certificates: Vec<(Option<Vec<u8>>, CertificateDer<'static>)>,
-    private_keys: Vec<(Option<Vec<u8>>, PrivateKeyDer<'static>)>,
+    private_keys: Vec<(Option<Vec<u8>>, Zeroizing<PrivateKeyDer<'static>>)>,
+}
+
+struct SecretPemBlock {
+    tag: String,
+    headers: pem::HeaderMap,
+    contents: Zeroizing<Vec<u8>>,
+}
+
+impl SecretPemBlock {
+    fn tag(&self) -> &str {
+        &self.tag
+    }
+
+    fn headers(&self) -> &pem::HeaderMap {
+        &self.headers
+    }
+
+    fn contents(&self) -> &[u8] {
+        self.contents.as_slice()
+    }
+}
+
+impl From<pem::Pem> for SecretPemBlock {
+    fn from(block: pem::Pem) -> Self {
+        let tag = block.tag().to_owned();
+        let headers = block.headers().clone();
+        Self {
+            tag,
+            headers,
+            contents: Zeroizing::new(block.into_contents()),
+        }
+    }
 }
 
 struct Pkcs12IdentityCandidate {
@@ -1066,10 +1119,11 @@ fn load_client_identity(
         ))?;
         return Ok(None);
     };
+    let contents = Zeroizing::new(contents);
     let identity = if contents.starts_with(b"-----BEGIN") {
-        load_pem_identity(&contents, &certificate_label, prompter)
+        load_pem_identity(contents.as_slice(), &certificate_label, prompter)
     } else {
-        load_pkcs12_identity(&contents, &certificate_label, prompter)
+        load_pkcs12_identity(contents.as_slice(), &certificate_label, prompter)
     };
     match identity {
         Ok(identity) => {
@@ -1115,7 +1169,8 @@ fn load_pkcs12_identity(
                     "Client certificate password prompt aborted".to_owned(),
                 ));
             };
-            match decode_pkcs12_bags(&archive, password.as_bytes()) {
+            let password = SecretString::new(password);
+            match decode_pkcs12_bags(&archive, password.as_str().as_bytes()) {
                 Ok(result) => {
                     bags = Some(result);
                     break;
@@ -1128,6 +1183,14 @@ fn load_pkcs12_identity(
         })?
     };
     client_identity_from_pkcs12_bags(bags)
+}
+
+fn encode_pkcs12_private_key(private_key: PrivateKeyInfo) -> Zeroizing<PrivateKeyDer<'static>> {
+    let private_key_der = Zeroizing::new(PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
+        private_key.encode(),
+    )));
+    drop(Zeroizing::new(private_key.private_key));
+    private_key_der
 }
 
 fn decode_pkcs12_bags(archive: &Pfx, password: &[u8]) -> Result<Pkcs12Bags, SessionError> {
@@ -1148,18 +1211,12 @@ fn decode_pkcs12_bags(archive: &Pfx, password: &[u8]) -> Result<Pkcs12Bags, Sess
                 certificates.push((local_key_id, CertificateDer::from(certificate.encode())));
             }
             Bag::Key(private_key) => {
-                private_keys.push((
-                    local_key_id,
-                    PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(private_key.encode())),
-                ));
+                private_keys.push((local_key_id, encode_pkcs12_private_key(private_key)));
             }
             Bag::ShroudedKey(encrypted_key) => {
                 let private_key = decrypt_private_key(&encrypted_key, password)
                     .map_err(|error| SessionError::Request(error.to_string()))?;
-                private_keys.push((
-                    local_key_id,
-                    PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(private_key.encode())),
-                ));
+                private_keys.push((local_key_id, encode_pkcs12_private_key(private_key)));
             }
             Bag::Crl(_) | Bag::Secret { .. } | Bag::Other { .. } => {}
         }
@@ -1476,7 +1533,9 @@ struct LegacyPemEncryption {
 
 struct LegacyPemDecryptionFailed;
 
-fn parse_legacy_pem_encryption(pem_block: &pem::Pem) -> Result<LegacyPemEncryption, SessionError> {
+fn parse_legacy_pem_encryption(
+    pem_block: &SecretPemBlock,
+) -> Result<LegacyPemEncryption, SessionError> {
     let invalid_headers =
         || SessionError::Request("Client certificate has invalid DEK-Info".to_owned());
     if pem_block.headers().get("Proc-Type") != Some("4,ENCRYPTED") {
@@ -1514,11 +1573,11 @@ fn decode_legacy_pem_hex(value: &str) -> Result<Vec<u8>, SessionError> {
 }
 
 fn load_traditional_encrypted_pem(
-    pem_block: &pem::Pem,
+    pem_block: &SecretPemBlock,
     encryption: &LegacyPemEncryption,
     certificate_label: &str,
     prompter: &mut impl CredentialPrompter,
-) -> Result<PrivateKeyDer<'static>, SessionError> {
+) -> Result<Zeroizing<PrivateKeyDer<'static>>, SessionError> {
     if !matches!(pem_block.tag(), "RSA PRIVATE KEY" | "EC PRIVATE KEY") {
         return Err(SessionError::Request(
             "Unsupported traditional encrypted PEM key type".to_owned(),
@@ -1534,7 +1593,8 @@ fn load_traditional_encrypted_pem(
                 "Client certificate password prompt aborted".to_owned(),
             ));
         };
-        match decrypt_traditional_pem_key(pem_block, encryption, password.as_bytes()) {
+        let password = SecretString::new(password);
+        match decrypt_traditional_pem_key(pem_block, encryption, password.as_str().as_bytes()) {
             Ok(key) => {
                 private_key = Some(key);
                 break;
@@ -1547,13 +1607,13 @@ fn load_traditional_encrypted_pem(
 }
 
 fn decrypt_traditional_pem_key(
-    pem_block: &pem::Pem,
+    pem_block: &SecretPemBlock,
     encryption: &LegacyPemEncryption,
     password: &[u8],
-) -> Result<PrivateKeyDer<'static>, LegacyPemDecryptionFailed> {
+) -> Result<Zeroizing<PrivateKeyDer<'static>>, LegacyPemDecryptionFailed> {
     let salt = encryption.iv.get(..8).ok_or(LegacyPemDecryptionFailed)?;
     let key = derive_legacy_pem_key(password, salt, encryption.cipher.key_length())?;
-    let plaintext = match encryption.cipher {
+    let mut plaintext = match encryption.cipher {
         LegacyPemCipher::Aes128 => {
             decrypt_legacy_cbc::<Aes128>(&key, &encryption.iv, pem_block.contents())?
         }
@@ -1573,11 +1633,15 @@ fn decrypt_traditional_pem_key(
             decrypt_legacy_cbc::<TdesEde3>(&key, &encryption.iv, pem_block.contents())?
         }
     };
-    let private_key = match pem_block.tag() {
-        "RSA PRIVATE KEY" => PrivateKeyDer::Pkcs1(PrivatePkcs1KeyDer::from(plaintext.to_vec())),
-        "EC PRIVATE KEY" => PrivateKeyDer::Sec1(PrivateSec1KeyDer::from(plaintext.to_vec())),
+    let private_key = Zeroizing::new(match pem_block.tag() {
+        "RSA PRIVATE KEY" => {
+            PrivateKeyDer::Pkcs1(PrivatePkcs1KeyDer::from(std::mem::take(&mut *plaintext)))
+        }
+        "EC PRIVATE KEY" => {
+            PrivateKeyDer::Sec1(PrivateSec1KeyDer::from(std::mem::take(&mut *plaintext)))
+        }
         _ => return Err(LegacyPemDecryptionFailed),
-    };
+    });
     rustls::crypto::ring::default_provider()
         .key_provider
         .load_private_key(private_key.clone_key())
@@ -1626,13 +1690,20 @@ where
     Ok(plaintext)
 }
 
+fn take_pkcs8_private_key(key_info: PrivateKeyInfoOwned) -> Zeroizing<Box<[u8]>> {
+    Zeroizing::new(key_info.private_key.into_bytes())
+}
+
 fn load_pem_identity(
     contents: &[u8],
     certificate_label: &str,
     prompter: &mut impl CredentialPrompter,
 ) -> Result<ClientIdentity, SessionError> {
-    let pem_blocks =
-        pem::parse_many(contents).map_err(|error| SessionError::Request(error.to_string()))?;
+    let pem_blocks = pem::parse_many(contents)
+        .map_err(|error| SessionError::Request(error.to_string()))?
+        .into_iter()
+        .map(SecretPemBlock::from)
+        .collect::<Vec<_>>();
     let certificates = pem_blocks
         .iter()
         .filter(|block| block.tag() == "CERTIFICATE")
@@ -1683,13 +1754,19 @@ fn load_pem_identity(
                     "Client certificate password prompt aborted".to_owned(),
                 ));
             };
-            match PrivateKeyInfoOwned::from_pkcs8_encrypted_pem(&key_pem, password.as_bytes()) {
+            let password = SecretString::new(password);
+            match PrivateKeyInfoOwned::from_pkcs8_encrypted_pem(
+                &key_pem,
+                password.as_str().as_bytes(),
+            ) {
                 Ok(key_info) => {
-                    let key_der = key_info
-                        .to_pkcs8_der()
-                        .map_err(|error| SessionError::Request(error.to_string()))?;
-                    private_key = Some(PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
-                        key_der.as_bytes().to_vec(),
+                    let key_der = key_info.to_pkcs8_der();
+                    drop(take_pkcs8_private_key(key_info));
+                    let key_der =
+                        key_der.map_err(|error| SessionError::Request(error.to_string()))?;
+                    let key_der = Zeroizing::new(key_der.as_bytes().to_vec());
+                    private_key = Some(Zeroizing::new(PrivateKeyDer::Pkcs8(
+                        PrivatePkcs8KeyDer::from(key_der.as_slice().to_vec()),
                     )));
                     break;
                 }
@@ -1700,11 +1777,13 @@ fn load_pem_identity(
             SessionError::Request("Could not decrypt client certificate".to_owned())
         })?
     } else {
-        pem_private_key(&mut Cursor::new(contents))
-            .map_err(|error| SessionError::Request(error.to_string()))?
-            .ok_or_else(|| {
-                SessionError::Request("Client certificate has no private key".to_owned())
-            })?
+        Zeroizing::new(
+            pem_private_key(&mut Cursor::new(contents))
+                .map_err(|error| SessionError::Request(error.to_string()))?
+                .ok_or_else(|| {
+                    SessionError::Request("Client certificate has no private key".to_owned())
+                })?,
+        )
     };
 
     Ok(ClientIdentity {
@@ -1875,7 +1954,10 @@ fn send_request(
         builder = builder.header(name, value);
     }
     if let Some(credentials) = credentials {
-        builder = builder.basic_auth(credentials.username, Some(credentials.password));
+        builder = builder.basic_auth(
+            credentials.username.as_str(),
+            Some(credentials.password.as_str()),
+        );
     }
     let response = builder.send().map_err(|error| {
         let is_connect = error.is_connect();
@@ -1979,7 +2061,12 @@ fn read_bounded_body(reader: impl Read, limit: usize) -> Result<Vec<u8>, Session
 
 fn netrc_credentials(host: &str) -> Option<Credentials> {
     let home = env::var_os("HOME")?;
-    let contents = fs::read_to_string(std::path::PathBuf::from(home).join(".netrc")).ok()?;
+    let contents =
+        Zeroizing::new(fs::read_to_string(std::path::PathBuf::from(home).join(".netrc")).ok()?);
+    parse_netrc_credentials(&contents, host)
+}
+
+fn parse_netrc_credentials(contents: &str, host: &str) -> Option<Credentials> {
     let mut tokens = contents
         .lines()
         .flat_map(|line| line.split('#').next().into_iter())
@@ -1993,8 +2080,16 @@ fn netrc_credentials(host: &str) -> Option<Credentials> {
         while let Some(field) = tokens.next() {
             match field {
                 "machine" | "default" => break,
-                "login" => username = tokens.next().map(str::to_owned),
-                "password" => password = tokens.next().map(str::to_owned),
+                "login" => {
+                    username = tokens
+                        .next()
+                        .map(|value| SecretString::new(value.to_owned()));
+                }
+                "password" => {
+                    password = tokens
+                        .next()
+                        .map(|value| SecretString::new(value.to_owned()));
+                }
                 _ => {}
             }
         }
@@ -2190,10 +2285,12 @@ mod tests {
     #![expect(clippy::expect_used, reason = "test code")]
 
     use super::{
-        DavSession, Pkcs12Bags, SessionError, can_prompt_for_certificate,
-        client_identity_from_pkcs12_bags, install_crypto_provider, is_wrong_version_error,
-        load_client_identity, load_pem_identity, load_pkcs12_identity, pkcs12_friendly_name,
-        read_bounded_body, request_url, session_redirect_policy, x509_names_match,
+        Credentials, DavSession, DecodePrivateKey, Pkcs12Bags, PrivateKeyInfo, PrivateKeyInfoOwned,
+        RequestFailureContext, SecretString, SessionError, Zeroizing, can_prompt_for_certificate,
+        client_identity_from_pkcs12_bags, encode_pkcs12_private_key, install_crypto_provider,
+        is_wrong_version_error, load_client_identity, load_pem_identity, load_pkcs12_identity,
+        parse_netrc_credentials, pkcs12_friendly_name, read_bounded_body, request_url,
+        send_request, session_redirect_policy, take_pkcs8_private_key, x509_names_match,
     };
     use crate::{
         config::TlsOptions,
@@ -2214,7 +2311,7 @@ mod tests {
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
     use std::{
         collections::VecDeque,
-        io::{Cursor, Read, Write},
+        io::{BufRead, BufReader, Cursor, Read, Write},
         net::{TcpListener, TcpStream},
         path::PathBuf,
         sync::Arc,
@@ -2247,6 +2344,133 @@ mod tests {
         include_bytes!("../tests/contract/fixtures/tls/client-legacy-encrypted-des-ede3-cbc.pem");
     const LEGACY_EC_SEC1_KEY_FIXTURE: &[u8] =
         include_bytes!("../tests/contract/fixtures/tls/client-legacy-encrypted-ec-sec1.pem");
+
+    #[test]
+    fn encodes_pkcs12_private_key_into_zeroizing_der() {
+        let private_key_der = Zeroizing::new(
+            test_rsa_key()
+                .private_key_to_pkcs8()
+                .expect("encode test PKCS#12 key"),
+        );
+        let private_key_info =
+            PrivateKeyInfo::parse(private_key_der.as_slice()).expect("decode test PKCS#12 key");
+
+        let private_key: Zeroizing<PrivateKeyDer<'static>> =
+            encode_pkcs12_private_key(private_key_info);
+
+        assert!(
+            rustls::crypto::ring::default_provider()
+                .key_provider
+                .load_private_key(private_key.clone_key())
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn takes_pkcs8_private_key_into_zeroizing_storage() {
+        let encoded_key = Zeroizing::new(
+            test_rsa_key()
+                .private_key_to_pkcs8()
+                .expect("encode test PKCS#8 key"),
+        );
+        let key_info = PrivateKeyInfoOwned::from_pkcs8_der(encoded_key.as_slice())
+            .expect("decode test PKCS#8 key");
+        let expected = Zeroizing::new(key_info.private_key.as_bytes().to_vec());
+
+        let private_key: Zeroizing<Box<[u8]>> = take_pkcs8_private_key(key_info);
+
+        assert_eq!(&**private_key, expected.as_slice());
+    }
+
+    #[test]
+    fn credentials_debug_redacts_values() {
+        let credentials = Credentials {
+            username: SecretString::new("user-sentinel".to_owned()),
+            password: SecretString::new("password-sentinel".to_owned()),
+        };
+
+        let debug_output = format!("{credentials:?}");
+
+        assert!(!debug_output.contains("user-sentinel"));
+        assert!(!debug_output.contains("password-sentinel"));
+    }
+
+    #[test]
+    fn netrc_credentials_selects_matching_machine() {
+        let contents = concat!(
+            "# ignored comment\n",
+            "machine other.example login other password wrong\n",
+            "machine dav.example login user password secret\n",
+            "machine next.example login next password next-secret\n",
+        );
+
+        let credentials =
+            parse_netrc_credentials(contents, "dav.example").expect("matching machine credentials");
+
+        assert_eq!(credentials.username.as_str(), "user");
+        assert_eq!(credentials.password.as_str(), "secret");
+    }
+
+    #[test]
+    fn basic_auth_request_sends_expected_header() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind auth server");
+        let address = listener.local_addr().expect("get auth server address");
+        let server = thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("accept auth request");
+            let mut reader = BufReader::new(stream);
+            let mut request = String::new();
+            loop {
+                let mut line = String::new();
+                let length = reader.read_line(&mut line).expect("read request line");
+                if length == 0 {
+                    break;
+                }
+                let is_end = line == "\r\n";
+                request.push_str(&line);
+                if is_end {
+                    break;
+                }
+            }
+            reader
+                .get_mut()
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .expect("write auth response");
+            request
+        });
+        install_crypto_provider().expect("install test crypto provider");
+        let client = Client::builder()
+            .timeout(Duration::from_secs(3))
+            .build()
+            .expect("build auth client");
+        let url = Url::parse(&format!("http://{address}/resource")).expect("valid auth server URL");
+
+        let response = send_request(
+            &client,
+            Method::GET,
+            url,
+            Vec::new(),
+            Vec::new(),
+            Some(Credentials {
+                username: SecretString::new("user".to_owned()),
+                password: SecretString::new("pass".to_owned()),
+            }),
+            &RequestFailureContext {
+                host: "127.0.0.1".to_owned(),
+                port: address.port().to_string(),
+                proxy: None,
+            },
+        )
+        .expect("send authenticated request");
+        let request = server.join().expect("join auth server");
+        let authorization = request.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("authorization")
+                .then_some(value.trim())
+        });
+
+        assert_eq!(response.status, 200);
+        assert_eq!(authorization, Some("Basic dXNlcjpwYXNz"));
+    }
 
     #[test]
     fn prompts_for_macos_certificate_policy_errors_without_accepting_other_errors() {
@@ -2937,6 +3161,30 @@ mod tests {
     }
 
     #[test]
+    fn loads_unencrypted_pem_identity() {
+        let private_key = test_rsa_key();
+        let certificate_der = certificate_with_private_key("client.example", None, &private_key);
+        let certificate = X509::from_der(&certificate_der)
+            .expect("decode test certificate")
+            .to_pem()
+            .expect("encode test certificate");
+        let private_key = private_key
+            .private_key_to_pem_pkcs8()
+            .expect("encode test private key");
+        let mut contents = certificate;
+        contents.extend_from_slice(&private_key);
+        let mut prompter = RecordingPrompter::default();
+
+        let identity = load_pem_identity(&contents, "client.pem", &mut prompter)
+            .expect("load unencrypted PEM identity");
+
+        assert_eq!(identity.certificates.len(), 1);
+        assert!(matches!(&*identity.private_key, PrivateKeyDer::Pkcs8(_)));
+        assert_eq!(prompter.password_prompts, Vec::<String>::new());
+        assert_client_identity_can_be_used(identity);
+    }
+
+    #[test]
     fn loads_encrypted_pkcs12_fixture_with_its_friendly_name() {
         let mut prompter = RecordingPrompter::default();
 
@@ -2944,7 +3192,7 @@ mod tests {
             .expect("load encrypted PKCS#12 fixture");
 
         assert_eq!(identity.certificates.len(), 1);
-        assert!(matches!(&identity.private_key, PrivateKeyDer::Pkcs8(_)));
+        assert!(matches!(&*identity.private_key, PrivateKeyDer::Pkcs8(_)));
         assert!(
             prompter.displayed_messages.iter().any(|message| {
                 message == "Client certificate `Contract Client' is encrypted.\n"
@@ -3232,7 +3480,7 @@ mod tests {
         let identity = load_pem_identity(&contents, "legacy-aes256.pem", &mut prompter)
             .expect("load traditional AES-256 encrypted PEM");
 
-        assert!(matches!(&identity.private_key, PrivateKeyDer::Pkcs1(_)));
+        assert!(matches!(&*identity.private_key, PrivateKeyDer::Pkcs1(_)));
         assert_client_identity_can_be_used(identity);
     }
 
@@ -3245,7 +3493,7 @@ mod tests {
         let identity = load_pem_identity(&contents, "legacy-ec.pem", &mut prompter)
             .expect("load traditional encrypted EC SEC1 PEM");
 
-        assert!(matches!(&identity.private_key, PrivateKeyDer::Sec1(_)));
+        assert!(matches!(&*identity.private_key, PrivateKeyDer::Sec1(_)));
         assert_client_identity_can_be_used(identity);
     }
 
@@ -3284,6 +3532,27 @@ mod tests {
 
         assert_eq!(prompter.password_prompts.len(), 2);
         assert_client_identity_can_be_used(identity);
+    }
+
+    #[test]
+    fn aborts_traditional_pem_prompt() {
+        let contents = legacy_pem_with_certificate(
+            LEGACY_RSA_CERTIFICATE_FIXTURE,
+            LEGACY_AES_256_CBC_KEY_FIXTURE,
+        );
+        let mut prompter = RecordingPrompter {
+            password_prompt_aborted: true,
+            ..RecordingPrompter::default()
+        };
+
+        let result = load_pem_identity(&contents, "legacy-aes256.pem", &mut prompter);
+
+        assert!(matches!(
+            result,
+            Err(SessionError::Request(message))
+                if message == "Client certificate password prompt aborted"
+        ));
+        assert_eq!(prompter.password_prompts.len(), 1);
     }
 
     #[test]
@@ -3354,6 +3623,23 @@ mod tests {
     }
 
     #[test]
+    fn aborts_encrypted_pkcs12_prompt() {
+        let mut prompter = RecordingPrompter {
+            password_prompt_aborted: true,
+            ..RecordingPrompter::default()
+        };
+
+        let result = load_pkcs12_identity(ENCRYPTED_PKCS12_FIXTURE, "fallback", &mut prompter);
+
+        assert!(matches!(
+            result,
+            Err(SessionError::Request(message))
+                if message == "Client certificate password prompt aborted"
+        ));
+        assert_eq!(prompter.password_prompts.len(), 1);
+    }
+
+    #[test]
     fn retries_an_encrypted_pkcs12_password_once() {
         let mut prompter = RecordingPrompter {
             passwords: VecDeque::from(["bad".to_owned(), "secret".to_owned()]),
@@ -3393,6 +3679,47 @@ mod tests {
     }
 
     #[test]
+    fn retries_encrypted_pkcs8_password_once() {
+        let mut contents = ENCRYPTED_PEM_FIXTURE.to_vec();
+        contents.extend_from_slice(WRONG_IDENTITY_CERTIFICATE_FIXTURE);
+        let mut prompter = RecordingPrompter {
+            passwords: VecDeque::from(["bad".to_owned(), "secret".to_owned()]),
+            ..RecordingPrompter::default()
+        };
+
+        let identity = load_pem_identity(&contents, "encrypted.pem", &mut prompter)
+            .expect("load encrypted PKCS#8 after password retry");
+
+        assert_eq!(prompter.password_prompts.len(), 2);
+        assert_eq!(
+            prompter
+                .displayed_messages
+                .iter()
+                .filter(|message| message.as_str() == "Password incorrect, try again.\n")
+                .count(),
+            1
+        );
+        assert_client_identity_can_be_used(identity);
+    }
+
+    #[test]
+    fn aborts_encrypted_pkcs8_prompt() {
+        let mut prompter = RecordingPrompter {
+            password_prompt_aborted: true,
+            ..RecordingPrompter::default()
+        };
+
+        let result = load_pem_identity(ENCRYPTED_PEM_FIXTURE, "encrypted.pem", &mut prompter);
+
+        assert!(matches!(
+            result,
+            Err(SessionError::Request(message))
+                if message == "Client certificate password prompt aborted"
+        ));
+        assert_eq!(prompter.password_prompts.len(), 1);
+    }
+
+    #[test]
     fn loads_encrypted_pem_fixture_and_preserves_its_certificate_chain() {
         let mut pem = ENCRYPTED_PEM_FIXTURE.to_vec();
         pem.extend_from_slice(WRONG_IDENTITY_CERTIFICATE_FIXTURE);
@@ -3402,7 +3729,7 @@ mod tests {
             .expect("load encrypted PEM fixture");
 
         assert_eq!(identity.certificates.len(), 2);
-        assert!(matches!(&identity.private_key, PrivateKeyDer::Pkcs8(_)));
+        assert!(matches!(&*identity.private_key, PrivateKeyDer::Pkcs8(_)));
         assert!(prompter.displayed_messages.iter().any(|message| {
             message == "Client certificate `file:///client-encrypted.pem' is encrypted.\n"
         }));
@@ -3437,6 +3764,7 @@ mod tests {
         displayed_messages: Vec<String>,
         password_prompts: Vec<String>,
         passwords: VecDeque<String>,
+        password_prompt_aborted: bool,
     }
 
     impl CredentialPrompter for RecordingPrompter {
@@ -3446,6 +3774,9 @@ mod tests {
 
         fn prompt_password(&mut self, prompt: &str) -> Result<Option<String>, TerminalError> {
             self.password_prompts.push(prompt.to_owned());
+            if self.password_prompt_aborted {
+                return Ok(None);
+            }
             Ok(Some(
                 self.passwords
                     .pop_front()
@@ -3487,12 +3818,14 @@ mod tests {
         PKey::from_rsa(Rsa::generate(2048).expect("generate RSA key")).expect("create private key")
     }
 
-    fn private_key_der(private_key: &PKey<openssl::pkey::Private>) -> PrivateKeyDer<'static> {
-        PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
+    fn private_key_der(
+        private_key: &PKey<openssl::pkey::Private>,
+    ) -> Zeroizing<PrivateKeyDer<'static>> {
+        Zeroizing::new(PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
             private_key
                 .private_key_to_pkcs8()
                 .expect("encode test private key"),
-        ))
+        )))
     }
 
     fn parse_test_x509_name(der: &[u8]) -> X509Name<'_> {
@@ -3587,7 +3920,7 @@ mod tests {
             .with_safe_default_protocol_versions()
             .expect("select TLS protocol versions")
             .with_root_certificates(rustls::RootCertStore::empty())
-            .with_client_auth_cert(identity.certificates, identity.private_key)
+            .with_client_auth_cert(identity.certificates, identity.private_key.clone_key())
             .expect("client certificate matches its private key");
     }
 
