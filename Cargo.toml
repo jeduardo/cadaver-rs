@@ -53,7 +53,7 @@ version = "=0.31.1"
 default-features = false
 features = ["alloc"]
 
-[dependencies.rpassword]
+[target.'cfg(not(unix))'.dependencies.rpassword]
 version = "=7.5.5"
 
 [target.'cfg(unix)'.dependencies.rustix]

@@ -36,6 +36,7 @@ use rustyline::{
     validate::Validator,
 };
 use std::io::IsTerminal;
+use zeroize::Zeroizing;
 
 #[cfg(all(not(feature = "readline"), unix))]
 use signal_hook::consts::signal::{SIGABRT, SIGINT, SIGQUIT, SIGTERM};
@@ -52,13 +53,13 @@ pub struct Terminal {
 #[cfg(all(not(feature = "readline"), unix))]
 pub struct Terminal {
     input_events: Option<Receiver<InputEvent>>,
-    pending_input_lines: VecDeque<String>,
+    pending_input_lines: VecDeque<Zeroizing<String>>,
     suppress_sigint: Arc<AtomicBool>,
 }
 
 #[cfg(all(not(feature = "readline"), not(unix)))]
 pub struct Terminal {
-    pending_input_lines: VecDeque<String>,
+    pending_input_lines: VecDeque<Zeroizing<String>>,
     suppress_sigint: Arc<AtomicBool>,
 }
 
@@ -334,7 +335,7 @@ impl Terminal {
             }
             write_prompt(prompt)?;
             if let Some(line) = self.pending_input_lines.pop_front() {
-                return Ok(Some(line));
+                return Ok(Some(take_input_line(line)));
             }
             match self
                 .input_events
@@ -343,7 +344,7 @@ impl Terminal {
                 .recv()
                 .map_err(|_| TerminalError::InputClosed)?
             {
-                InputEvent::Line(line) => Ok(Some(line)),
+                InputEvent::Line(line) => Ok(Some(take_input_line(line))),
                 InputEvent::Eof => Ok(None),
                 InputEvent::Signal(signal) => Err(TerminalError::Signal(signal)),
                 InputEvent::Error(error) => Err(TerminalError::Io(error)),
@@ -354,7 +355,7 @@ impl Terminal {
         {
             if let Some(line) = self.pending_input_lines.pop_front() {
                 write_prompt(prompt)?;
-                return Ok(Some(line));
+                return Ok(Some(take_input_line(line)));
             }
             read_plain_line(prompt)
         }
@@ -393,7 +394,7 @@ impl Terminal {
         #[cfg(unix)]
         {
             if let Some(line) = self.pending_input_lines.pop_front() {
-                return Ok(Some(line));
+                return Ok(Some(take_input_line(line)));
             }
             let Some(input_events) = &self.input_events else {
                 return read_plain_input();
@@ -402,7 +403,7 @@ impl Terminal {
                 .recv()
                 .map_err(|_| TerminalError::InputClosed)?
             {
-                InputEvent::Line(line) => Ok(Some(line)),
+                InputEvent::Line(line) => Ok(Some(take_input_line(line))),
                 InputEvent::Eof => Ok(None),
                 InputEvent::Signal(signal) => Err(TerminalError::Signal(signal)),
                 InputEvent::Error(error) => Err(TerminalError::Io(error)),
@@ -435,8 +436,9 @@ impl CredentialPrompter for Terminal {
                         "username input exceeds the authentication buffer",
                     ))
                 })?;
-                self.pending_input_lines
-                    .push_back(String::from_utf8_lossy(remainder).into_owned());
+                self.pending_input_lines.push_back(Zeroizing::new(
+                    String::from_utf8_lossy(remainder).into_owned(),
+                ));
             }
             Ok(username)
         }
@@ -450,22 +452,9 @@ impl CredentialPrompter for Terminal {
             let password = read_plain_line(prompt);
             #[cfg(not(feature = "readline"))]
             let password = self.read_line(prompt);
-            let password = password.and_then(|password| {
-                password.map_or(Ok(None), |password| {
-                    let config = rpassword::ConfigBuilder::new()
-                        .input_reader(io::Cursor::new(format!("{password}\n")))
-                        .output_discard()
-                        .build();
-                    rpassword::read_password_with_config(config)
-                        .map(Some)
-                        .map_err(TerminalError::Io)
-                })
-            });
+            let password = password.map(|password| password.map(Zeroizing::new));
             let restore = echo_guard.restore();
-            match (password, restore) {
-                (Ok(password), Ok(())) => Ok(password),
-                (Err(error), Ok(())) | (_, Err(error)) => Err(error),
-            }
+            complete_password_prompt(password, restore)
         }
 
         #[cfg(not(unix))]
@@ -491,6 +480,17 @@ impl CredentialPrompter for Terminal {
 
     fn display_message(&mut self, message: &str) -> Result<(), TerminalError> {
         write_prompt(message)
+    }
+}
+
+#[cfg(unix)]
+fn complete_password_prompt(
+    password: Result<Option<Zeroizing<String>>, TerminalError>,
+    restore: Result<(), TerminalError>,
+) -> Result<Option<String>, TerminalError> {
+    match (password, restore) {
+        (Ok(password), Ok(())) => Ok(password.map(|mut password| std::mem::take(&mut *password))),
+        (Err(error), Ok(())) | (_, Err(error)) => Err(error),
     }
 }
 
@@ -562,10 +562,10 @@ fn read_plain_line(prompt: &str) -> Result<Option<String>, TerminalError> {
 
 fn read_plain_input() -> Result<Option<String>, TerminalError> {
     let stdin = io::stdin();
-    let mut input = Vec::new();
+    let mut input = Zeroizing::new(Vec::new());
     match stdin.lock().read_until(b'\n', &mut input) {
         Ok(0) => Ok(None),
-        Ok(_) => Ok(Some(decode_input_line(&input))),
+        Ok(_) => Ok(Some(decode_input_line(input.as_slice()))),
         Err(error) if error.kind() == io::ErrorKind::Interrupted => {
             Err(TerminalError::Signal(signal_hook::consts::signal::SIGINT))
         }
@@ -574,7 +574,13 @@ fn read_plain_input() -> Result<Option<String>, TerminalError> {
 }
 
 fn decode_input_line(input: &[u8]) -> String {
-    trim_line_ending(&String::from_utf8_lossy(input))
+    let decoded = Zeroizing::new(String::from_utf8_lossy(input).into_owned());
+    trim_line_ending(&decoded)
+}
+
+#[cfg(not(feature = "readline"))]
+fn take_input_line(mut line: Zeroizing<String>) -> String {
+    std::mem::take(&mut *line)
 }
 
 fn trim_line_ending(input: &str) -> String {
@@ -591,7 +597,7 @@ fn write_prompt(prompt: &str) -> Result<(), TerminalError> {
 
 #[cfg(all(not(feature = "readline"), unix))]
 enum InputEvent {
-    Line(String),
+    Line(Zeroizing<String>),
     Eof,
     Signal(c_int),
     Error(io::Error),
@@ -622,7 +628,7 @@ fn spawn_plain_input(
         let stdin = io::stdin();
         let mut input = stdin.lock();
         loop {
-            let mut line = Vec::new();
+            let mut line = Zeroizing::new(Vec::new());
             match input.read_until(b'\n', &mut line) {
                 Ok(0) => {
                     if input_sender.send(InputEvent::Eof).is_err() {
@@ -633,7 +639,7 @@ fn spawn_plain_input(
                     }
                 }
                 Ok(_) => {
-                    let line = decode_input_line(&line);
+                    let line = Zeroizing::new(decode_input_line(line.as_slice()));
                     if input_sender.send(InputEvent::Line(line)).is_err() {
                         break;
                     }
@@ -665,9 +671,26 @@ fn spawn_detached(
 
 #[cfg(test)]
 mod tests {
+    use super::{TerminalError, complete_password_prompt};
+    use std::io;
+    use zeroize::Zeroizing;
+
     #[test]
-    fn plain_input_replaces_invalid_utf8_sequences() {
-        let line = super::decode_input_line(b"propget invalid-\xff\n");
+    fn password_restore_error_is_returned_after_input() {
+        let result = complete_password_prompt(
+            Ok(Some(Zeroizing::new("password-sentinel".to_owned()))),
+            Err(TerminalError::Io(io::Error::other("restore failed"))),
+        );
+
+        assert!(matches!(
+            result,
+            Err(TerminalError::Io(error)) if error.to_string() == "restore failed"
+        ));
+    }
+
+    #[test]
+    fn plain_input_replaces_invalid_utf8_sequences_and_trims_crlf() {
+        let line = super::decode_input_line(b"propget invalid-\xff\r\n");
 
         assert_eq!(line, "propget invalid-\u{fffd}");
     }
