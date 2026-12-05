@@ -76,3 +76,17 @@ submodule. The matrix runner only tests supplied binaries. It reports output
 differences instead of hiding them in shared fixtures. A nonzero exit means a
 build or contract check failed. Set `CONTRACT_OUTPUT_DIR` to change the default
 `/tmp/cadaver-rs-contract` output path.
+
+## Release and pull request titles
+
+Release Please uses the squash merge commit subject to decide whether to
+publish. Use `feat`, `feature`, `fix`, `perf`, or `revert` for user-facing Rust
+source changes. Use `chore(ci):` for workflow, coverage, release automation, or
+agent-rule changes. Use `build(deps):` for dependency updates, including GitHub
+Actions. Use `docs:` for documentation-only changes, and `test:` for tests-only
+changes. Add `!` only for a user-facing breaking change.
+
+The required PR checks reject a release-triggering title when no `src/` file
+changes. CI-only configuration changes without a `src/` change must use
+`chore(ci):`, except dependency updates, which use `build(deps):`. The squash
+title should match the PR title.

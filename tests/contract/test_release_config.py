@@ -21,6 +21,7 @@ class ReleaseConfigTests(unittest.TestCase):
         self.assertEqual(set(config["packages"]), {"."})
         self.assertEqual(config["packages"]["."]["release-type"], "rust")
         self.assertIs(config["draft"], True)
+        self.assertIs(config.get("force-tag-creation"), True)
         self.assertEqual(
             config["bootstrap-sha"],
             "21011284900259dc519862d48d16e8440cba7453",
@@ -29,6 +30,33 @@ class ReleaseConfigTests(unittest.TestCase):
             manifest,
             {".": cargo["package"]["version"]},
         )
+
+    def test_codecov_gates_patch_and_project_coverage(self):
+        config_path = ROOT / ".codecov.yml"
+        self.assertTrue(config_path.is_file(), config_path)
+        config = config_path.read_text()
+        project_status = config.split("    project:\n", 1)[1].split(
+            "    patch:\n", 1
+        )[0]
+        patch_status = config.split("    patch:\n", 1)[1]
+
+        self.assertIn("target: auto", project_status)
+        self.assertIn("threshold: 0%", project_status)
+        self.assertIn("if_not_found: failure", project_status)
+        self.assertIn("target: 80%", patch_status)
+        self.assertIn("threshold: 0%", patch_status)
+        self.assertIn("if_not_found: failure", patch_status)
+
+    def test_pr_title_check_runs_in_required_test_job(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        test_job = workflow.split("\n  test:\n", 1)[1].split(
+            "\n  coverage:\n", 1
+        )[0]
+
+        self.assertIn("pull-requests: read", workflow)
+        self.assertIn("Validate PR release classification", test_job)
+        self.assertIn("gh api --paginate", test_job)
+        self.assertIn("scripts/check_pr_release_type.py", test_job)
 
     def test_coverage_job_runs_on_both_supported_platforms(self):
         workflow_path = ROOT / ".github/workflows/ci.yml"
