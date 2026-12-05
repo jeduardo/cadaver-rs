@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   test:
@@ -62,6 +63,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Validate PR release classification
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          gh api --paginate --jq '.[].filename' \
+            "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" |
+            python3 scripts/check_pr_release_type.py "$PR_TITLE"
 
       - name: Check formatting
         run: cargo fmt --check
