@@ -43,14 +43,14 @@ ifeq ($(COVERAGE),1)
 	mkdir -p "$(COVERAGE_DIR)/unit/readline" || status=$$?; \
 	CARGO_TARGET_DIR="$(RUST_COVERAGE_TEST_READLINE_DIR)" \
 		$(CARGO) llvm-cov test --all-targets --locked \
-		--manifest-path Cargo.toml --text \
-		--output-path "$(COVERAGE_DIR)/unit/readline/summary.txt" \
+		--manifest-path Cargo.toml --lcov \
+		--output-path "$(COVERAGE_DIR)/unit/readline/lcov.info" \
 		|| status=$$?; \
 	mkdir -p "$(COVERAGE_DIR)/unit/no-readline" || status=$$?; \
 	CARGO_TARGET_DIR="$(RUST_COVERAGE_TEST_NO_READLINE_DIR)" \
 		$(CARGO) llvm-cov test --all-targets --locked \
-		--manifest-path Cargo.toml --no-default-features --text \
-		--output-path "$(COVERAGE_DIR)/unit/no-readline/summary.txt" \
+		--manifest-path Cargo.toml --no-default-features --lcov \
+		--output-path "$(COVERAGE_DIR)/unit/no-readline/lcov.info" \
 		|| status=$$?; \
 	exit $$status
 else

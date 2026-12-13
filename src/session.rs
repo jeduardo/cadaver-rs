@@ -986,7 +986,7 @@ fn build_client(
     prompter: &mut impl CredentialPrompter,
 ) -> Result<Client, SessionError> {
     install_crypto_provider()?;
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls_crypto_provider());
     let platform_verifier = Verifier::new(provider.clone())
         .map_err(|error| SessionError::Request(error.to_string()))?;
     let verifier = PromptingVerifier {
@@ -1026,11 +1026,15 @@ fn build_client(
         .map_err(|error| SessionError::Request(error.without_url().to_string()))
 }
 
+fn rustls_crypto_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::aws_lc_rs::default_provider()
+}
+
 fn install_crypto_provider() -> Result<(), SessionError> {
     if rustls::crypto::CryptoProvider::get_default().is_some() {
         return Ok(());
     }
-    match rustls::crypto::ring::default_provider().install_default() {
+    match rustls_crypto_provider().install_default() {
         Ok(()) => Ok(()),
         Err(provider) if rustls::crypto::CryptoProvider::get_default().is_some() => {
             drop(provider);
@@ -1244,7 +1248,7 @@ fn client_identity_from_pkcs12_bags(
         ));
     }
 
-    let provider = rustls::crypto::ring::default_provider();
+    let provider = rustls_crypto_provider();
     let mut candidates = Vec::new();
     for (private_key_index, (key_id, private_key)) in private_keys.iter().enumerate() {
         let Ok(signing_key) = provider
@@ -1642,7 +1646,7 @@ fn decrypt_traditional_pem_key(
         }
         _ => return Err(LegacyPemDecryptionFailed),
     });
-    rustls::crypto::ring::default_provider()
+    rustls_crypto_provider()
         .key_provider
         .load_private_key(private_key.clone_key())
         .map_err(|_| LegacyPemDecryptionFailed)?;
@@ -2287,10 +2291,11 @@ mod tests {
     use super::{
         Credentials, DavSession, DecodePrivateKey, Pkcs12Bags, PrivateKeyInfo, PrivateKeyInfoOwned,
         RequestFailureContext, SecretString, SessionError, Zeroizing, can_prompt_for_certificate,
-        client_identity_from_pkcs12_bags, encode_pkcs12_private_key, install_crypto_provider,
-        is_wrong_version_error, load_client_identity, load_pem_identity, load_pkcs12_identity,
-        parse_netrc_credentials, pkcs12_friendly_name, read_bounded_body, request_url,
-        send_request, session_redirect_policy, take_pkcs8_private_key, x509_names_match,
+        client_identity_from_pkcs12_bags, decrypt_traditional_pem_key, encode_pkcs12_private_key,
+        install_crypto_provider, is_wrong_version_error, load_client_identity, load_pem_identity,
+        load_pkcs12_identity, parse_legacy_pem_encryption, parse_netrc_credentials,
+        pkcs12_friendly_name, read_bounded_body, request_url, rustls_crypto_provider, send_request,
+        session_redirect_policy, take_pkcs8_private_key, x509_names_match,
     };
     use crate::{
         config::TlsOptions,
@@ -2346,6 +2351,15 @@ mod tests {
         include_bytes!("../tests/contract/fixtures/tls/client-legacy-encrypted-ec-sec1.pem");
 
     #[test]
+    fn rustls_crypto_provider_includes_post_quantum_key_exchange() {
+        let provider = rustls_crypto_provider();
+        let groups = provider.kx_groups;
+        let pq = rustls::NamedGroup::X25519MLKEM768;
+        let supports_pq = groups.iter().any(|group| group.name() == pq);
+        assert!(supports_pq);
+    }
+
+    #[test]
     fn encodes_pkcs12_private_key_into_zeroizing_der() {
         let private_key_der = Zeroizing::new(
             test_rsa_key()
@@ -2359,7 +2373,7 @@ mod tests {
             encode_pkcs12_private_key(private_key_info);
 
         assert!(
-            rustls::crypto::ring::default_provider()
+            rustls_crypto_provider()
                 .key_provider
                 .load_private_key(private_key.clone_key())
                 .is_ok()
@@ -3470,6 +3484,21 @@ mod tests {
     }
 
     #[test]
+    fn decrypts_legacy_pem_key_with_selected_provider() {
+        let pem =
+            pem::parse(LEGACY_AES_256_CBC_KEY_FIXTURE).expect("parse encrypted legacy private key");
+        let pem_block = super::SecretPemBlock::from(pem);
+        let encryption =
+            parse_legacy_pem_encryption(&pem_block).expect("parse legacy key encryption headers");
+
+        let private_key = decrypt_traditional_pem_key(&pem_block, &encryption, b"secret")
+            .map_err(|_| "invalid legacy private key")
+            .expect("decrypt legacy key with AWS-LC");
+
+        assert!(matches!(&*private_key, PrivateKeyDer::Pkcs1(_)));
+    }
+
+    #[test]
     fn loads_traditional_encrypted_pem_aes256() {
         let contents = legacy_pem_with_certificate(
             LEGACY_RSA_CERTIFICATE_FIXTURE,
@@ -3915,7 +3944,7 @@ mod tests {
     }
 
     fn assert_client_identity_can_be_used(identity: super::ClientIdentity) {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls_crypto_provider());
         let _config = rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .expect("select TLS protocol versions")
