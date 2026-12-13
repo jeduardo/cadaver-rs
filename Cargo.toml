@@ -80,9 +80,9 @@ default-features = false
 features = ["std"]
 
 [dependencies.rustls]
-version = "=0.23.46"
+version = "=0.23.48"
 default-features = false
-features = ["ring", "std", "tls12"]
+features = ["aws_lc_rs", "std", "tls12"]
 
 [dependencies.rustls-platform-verifier]
 version = "=0.7.1"

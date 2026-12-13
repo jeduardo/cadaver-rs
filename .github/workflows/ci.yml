@@ -148,11 +148,13 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          directory: ${{ runner.temp }}/cadaver-rs-contract/coverage/merged
+          directory: ${{ runner.temp }}/cadaver-rs-contract/coverage
           flags: ${{ matrix.os }}
           files: |
-            readline/lcov.info
-            no-readline/lcov.info
+            merged/readline/lcov.info
+            merged/no-readline/lcov.info
+            unit/readline/lcov.info
+            unit/no-readline/lcov.info
           fail_ci_if_error: false
 
   release-please:
