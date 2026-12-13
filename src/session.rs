@@ -2291,11 +2291,11 @@ mod tests {
     use super::{
         Credentials, DavSession, DecodePrivateKey, Pkcs12Bags, PrivateKeyInfo, PrivateKeyInfoOwned,
         RequestFailureContext, SecretString, SessionError, Zeroizing, can_prompt_for_certificate,
-        client_identity_from_pkcs12_bags, encode_pkcs12_private_key, install_crypto_provider,
-        is_wrong_version_error, load_client_identity, load_pem_identity, load_pkcs12_identity,
-        parse_netrc_credentials, pkcs12_friendly_name, read_bounded_body, request_url,
-        rustls_crypto_provider, send_request, session_redirect_policy, take_pkcs8_private_key,
-        x509_names_match,
+        client_identity_from_pkcs12_bags, decrypt_traditional_pem_key, encode_pkcs12_private_key,
+        install_crypto_provider, is_wrong_version_error, load_client_identity, load_pem_identity,
+        load_pkcs12_identity, parse_legacy_pem_encryption, parse_netrc_credentials,
+        pkcs12_friendly_name, read_bounded_body, request_url, rustls_crypto_provider, send_request,
+        session_redirect_policy, take_pkcs8_private_key, x509_names_match,
     };
     use crate::{
         config::TlsOptions,
@@ -3481,6 +3481,21 @@ mod tests {
         let result = client_identity_from_pkcs12_bags(bags);
 
         assert!(matches!(result, Err(SessionError::Request(_))));
+    }
+
+    #[test]
+    fn decrypts_legacy_pem_key_with_selected_provider() {
+        let pem =
+            pem::parse(LEGACY_AES_256_CBC_KEY_FIXTURE).expect("parse encrypted legacy private key");
+        let pem_block = super::SecretPemBlock::from(pem);
+        let encryption =
+            parse_legacy_pem_encryption(&pem_block).expect("parse legacy key encryption headers");
+
+        let private_key = decrypt_traditional_pem_key(&pem_block, &encryption, b"secret")
+            .map_err(|_| "invalid legacy private key")
+            .expect("decrypt legacy key with AWS-LC");
+
+        assert!(matches!(&*private_key, PrivateKeyDer::Pkcs1(_)));
     }
 
     #[test]
