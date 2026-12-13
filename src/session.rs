@@ -986,7 +986,7 @@ fn build_client(
     prompter: &mut impl CredentialPrompter,
 ) -> Result<Client, SessionError> {
     install_crypto_provider()?;
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let platform_verifier = Verifier::new(provider.clone())
         .map_err(|error| SessionError::Request(error.to_string()))?;
     let verifier = PromptingVerifier {
@@ -1030,7 +1030,7 @@ fn install_crypto_provider() -> Result<(), SessionError> {
     if rustls::crypto::CryptoProvider::get_default().is_some() {
         return Ok(());
     }
-    match rustls::crypto::ring::default_provider().install_default() {
+    match rustls::crypto::aws_lc_rs::default_provider().install_default() {
         Ok(()) => Ok(()),
         Err(provider) if rustls::crypto::CryptoProvider::get_default().is_some() => {
             drop(provider);
@@ -1244,7 +1244,7 @@ fn client_identity_from_pkcs12_bags(
         ));
     }
 
-    let provider = rustls::crypto::ring::default_provider();
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
     let mut candidates = Vec::new();
     for (private_key_index, (key_id, private_key)) in private_keys.iter().enumerate() {
         let Ok(signing_key) = provider
@@ -1642,7 +1642,7 @@ fn decrypt_traditional_pem_key(
         }
         _ => return Err(LegacyPemDecryptionFailed),
     });
-    rustls::crypto::ring::default_provider()
+    rustls::crypto::aws_lc_rs::default_provider()
         .key_provider
         .load_private_key(private_key.clone_key())
         .map_err(|_| LegacyPemDecryptionFailed)?;
@@ -2359,7 +2359,7 @@ mod tests {
             encode_pkcs12_private_key(private_key_info);
 
         assert!(
-            rustls::crypto::ring::default_provider()
+            rustls::crypto::aws_lc_rs::default_provider()
                 .key_provider
                 .load_private_key(private_key.clone_key())
                 .is_ok()
@@ -3915,7 +3915,7 @@ mod tests {
     }
 
     fn assert_client_identity_can_be_used(identity: super::ClientIdentity) {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let _config = rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .expect("select TLS protocol versions")
