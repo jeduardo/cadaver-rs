@@ -2353,13 +2353,10 @@ mod tests {
     #[test]
     fn rustls_crypto_provider_includes_post_quantum_key_exchange() {
         let provider = rustls_crypto_provider();
-
-        assert!(
-            provider
-                .kx_groups
-                .iter()
-                .any(|group| { group.name() == rustls::NamedGroup::X25519MLKEM768 })
-        );
+        let groups = provider.kx_groups;
+        let pq = rustls::NamedGroup::X25519MLKEM768;
+        let supports_pq = groups.iter().any(|group| group.name() == pq);
+        assert!(supports_pq);
     }
 
     #[test]
