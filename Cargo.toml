@@ -30,7 +30,7 @@ default-features = false
 features = ["alloc", "zeroize"]
 
 [dependencies.pem]
-version = "=4.0.0"
+version = "=4.0.1"
 
 [dependencies.zeroize]
 version = "=1.9.2"
