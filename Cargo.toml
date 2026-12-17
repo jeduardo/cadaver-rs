@@ -75,7 +75,7 @@ default-features = false
 features = ["blocking", "rustls-no-provider", "system-proxy"]
 
 [dependencies.roxmltree]
-version = "=0.21.2"
+version = "=0.21.3"
 default-features = false
 features = ["std"]
 
