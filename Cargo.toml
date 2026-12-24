@@ -107,7 +107,7 @@ version = "=0.18.1"
 default-features = false
 
 [dev-dependencies.openssl]
-version = "=0.10.82"
+version = "=0.10.83"
 
 [lints.rust]
 warnings = "deny"
